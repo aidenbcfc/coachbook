@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.4">
+<link rel="stylesheet" href="styles.css?v=1.5">
 <title>Coach Book</title>
 </head>
 <body>
@@ -16,13 +16,14 @@
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
 <datalist id="exlist"></datalist>
+<div class="printonly" id="printArea"></div>
 <input type="file" id="photoIn" accept="image/*" hidden>
 <input type="file" id="restoreIn" accept="application/json,.json" hidden>
-<script src="shared.js?v=1.4"></script>
-<script src="library.js?v=1.4"></script>
+<script src="shared.js?v=1.5"></script>
+<script src="library.js?v=1.5"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const E = CB.esc;
 const $ = s => document.querySelector(s);
 const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension','Box Squat','Landmine Press'];
@@ -58,7 +59,7 @@ let prog = null;              // programme being edited on the current screen
 let draft = null;             // session being logged
 
 function defaults() {
-  return { v: 1, clients: [], templates: [], lastBackup: null,
+  return { v: 1, clients: [], templates: [], consults: [], lastBackup: null,
     settings: { coachName: 'Aid', business: 'Coach Book', phone: '', accent: '#1f4dff' } };
 }
 function fixClient(c) {
@@ -138,11 +139,12 @@ const ICON = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
   programmes: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  consults: '<path d="M8 3h8v3H8z"/><path d="M6 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1"/><path d="M8 12l2.5 2.5L16 9"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
 };
 function tabsHtml() {
   const cur = route.tab || 'home';
-  return [['home', 'Home'], ['clients', 'Clients'], ['programmes', 'Templates'], ['settings', 'Settings']].map(([t, l]) =>
+  return [['home', 'Home'], ['clients', 'Clients'], ['consults', 'Consults'], ['programmes', 'Templates'], ['settings', 'Settings']].map(([t, l]) =>
     `<button class="${cur === t ? 'on' : ''}" data-a="tab" data-t="${t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[t]}</svg>${l}</button>`).join('');
 }
 function verTag() {
@@ -177,6 +179,12 @@ V.home = () => {
     if (n || w) cards.push(`<div class="card tap" data-a="openClient" data-id="${c.id}" data-sub="training"><div class="row"><span class="pill acc">New</span>
       <div class="grow"><b>${E(c.name)}</b> logged ${n ? n + ' workout' + (n > 1 ? 's' : '') : ''}${n && w ? ' and ' : ''}${w ? w + ' weigh-in' + (w > 1 ? 's' : '') : ''}</div><span class="muted">›</span></div></div>`);
   });
+  S.consults.filter(k => k.preAt && !k.preSeen).forEach(k => cards.push(`<div class="card tap" data-a="openConsult" data-kid="${E(k.id)}"><div class="row"><span class="pill acc">Form</span>
+    <div class="grow"><b>${E(k.person.name)}</b> sent their pre-consult form${parqYes(k) ? ' <span class="pill bad">health flag</span>' : ''}</div><span class="muted">›</span></div></div>`));
+  S.consults.filter(k => k.when && k.when.slice(0, 10) === CB.today() && !['signed', 'lost'].includes(k.status)).forEach(k => cards.push(`<div class="card tap" data-a="openConsult" data-kid="${E(k.id)}"><div class="row"><span class="pill acc">${E(k.when.slice(11, 16))}</span>
+    <div class="grow">Consultation with <b>${E(k.person.name)}</b> today</div><span class="muted">›</span></div></div>`));
+  S.consults.filter(k => k.status === 'follow' && k.followUp && k.followUp <= CB.today()).forEach(k => cards.push(`<div class="card tap" data-a="openConsult" data-kid="${E(k.id)}"><div class="row"><span class="pill warn">Follow up</span>
+    <div class="grow">Chase <b>${E(k.person.name)}</b> about signing up</div><span class="muted">›</span></div></div>`));
   active.forEach(c => {
     const p = pkg(c);
     if (p.bought > 0 && p.left <= 2) cards.push(`<div class="card tap" data-a="openClient" data-id="${c.id}" data-sub="money"><div class="row"><span class="pill ${p.left <= 0 ? 'bad' : 'warn'}">${p.left} left</span>
@@ -203,7 +211,7 @@ V.home = () => {
         <div class="card"><div class="lbl">This week</div><div class="big">${thisWeek}</div><div class="small muted">sessions</div></div>
         <div class="card"><div class="lbl">Owed</div><div class="big">${money(owedTotal)}</div><div class="small muted">total</div></div>
       </div>
-      <div class="btns"><button class="btn" data-a="pickClientForSession">+ Log a session</button><button class="btn ghost" data-a="importPaste">Import client log</button></div>
+      <div class="btns"><button class="btn" data-a="pickClientForSession">+ Log a session</button><button class="btn ghost" data-a="newConsult">+ Consultation</button><button class="btn ghost" data-a="importPaste">Import from WhatsApp</button></div>
       ${cards.length ? '<h3 style="margin-top:18px">Needs attention</h3>' + cards.join('') : (S.clients.length ? '<div class="card muted">All clear. Nothing needs you right now.</div>' : '')}
       ${prs.length ? `<h3 style="margin-top:18px">Recent PRs</h3><div class="card">${prs.slice(0, 8).map(e => `<div class="list-item tap" data-a="openClient" data-id="${e.c.id}" data-sub="training">
         <div class="grow"><b>${E(e.c.name)}</b> · ${E(e.name)}<div class="small"><span class="pr">${E(e.kind)}</span> ${E(e.text)}</div></div><span class="small muted">${E(CB.fmtDate(e.date))}</span></div>`).join('')}</div>` : ''}
@@ -274,7 +282,7 @@ SUB.overview = c => {
       <div class="card"><div class="lbl">Owed</div><div class="big" style="color:${p.owed > 0 ? 'var(--bad)' : 'inherit'}">${money(Math.max(0, p.owed))}</div><div class="small muted">${money(p.paid)} paid</div></div>
       <div class="card"><div class="lbl">Weight</div><div class="big">${lastW ? lastW.y : '–'}</div><div class="small muted">${lastW ? 'kg · ' + E(CB.fmtDate(lastW.x)) : 'no weigh-ins'}</div></div>
     </div>
-    <div class="btns"><button class="btn" data-a="startSession" data-id="${c.id}">+ Log session</button>
+    <div class="btns"><button class="btn" data-a="startSession" data-id="${c.id}">+ Log session</button><button class="btn ghost" data-a="consultForClient">Review / consult</button>
       ${c.programme ? `<button class="btn ghost" data-a="progSend">Send programme</button>` : `<button class="btn ghost" data-a="recommend">Recommended programmes</button>`}</div>
     <div class="card tap" data-a="sub" data-sub="details"><div class="between"><h3 style="margin:0">Profile</h3><span class="small muted">Edit ›</span></div>
       <p style="margin:6px 0 0"><b>${(c.goals || []).map(g => E(GOALS[g])).join(', ') || 'No goals set'}</b>${c.goal ? ` · <span class="muted">${E(c.goal)}</span>` : ''}</p>
@@ -286,6 +294,7 @@ SUB.overview = c => {
     <div class="card"><div class="between"><h3 style="margin:0">Strength</h3>${lifts.length ? `<select id="liftSel" style="width:auto;margin:0;padding:6px 8px;font-size:14px">${lifts.map(l => `<option value="${E(CB.norm(l.name))}" ${CB.norm(l.name) === lift ? 'selected' : ''}>${E(l.name)}</option>`).join('')}</select>` : ''}</div>
       ${lift ? `<p class="small muted" style="margin:6px 0">Estimated 1RM per session · best ${best[lift].e}kg · heaviest ${best[lift].w}kg</p>${liftChart}` : '<p class="small muted">Log a session to see progress.</p>'}</div>
     ${events.length ? `<div class="card"><h3>PRs</h3>${events.slice(-6).reverse().map(e => `<div class="list-item"><div class="grow"><b>${E(e.name)}</b><div class="small"><span class="pr">${E(e.kind)}</span> ${E(e.text)}</div></div><span class="small muted">${E(CB.fmtDate(e.date))}</span></div>`).join('')}</div>` : ''}
+    ${S.consults.some(k => k.clientId === c.id) ? `<div class="card"><h3>Consultations</h3>${S.consults.filter(k => k.clientId === c.id).map(k => `<div class="list-item tap" data-a="openConsult" data-kid="${E(k.id)}"><div class="grow"><b>${E(k.when ? CB.fmtDate(k.when.slice(0, 10), true) : CB.fmtDate(new Date(k.created).toISOString().slice(0, 10), true))}</b><div class="small muted">${E((CSTATUS[k.status] || CSTATUS.new)[0])}${k.signature ? ' · signed' : ''}</div></div><span class="muted">›</span></div>`).join('')}</div>` : ''}
     <div class="card"><h3>Body weight</h3>${CB.lineChart(wpts, { unit: 'kg', label: 'Body weight' })}</div>
     <div class="card"><h3>Last sessions</h3>${sess.length ? sess.slice(0, 3).map(s => sessionRow(c, s)).join('') : '<p class="small muted">None yet.</p>'}</div>`,
     after() { const sel = $('#liftSel'); if (sel) sel.addEventListener('change', () => swap({ ...route, lift: sel.value })); }
@@ -582,12 +591,15 @@ V.settings = () => {
         <label>Your WhatsApp number<input type="tel" data-bind="phone" value="${E(S.settings.phone)}" placeholder="07…"></label>
         <p class="small muted" style="margin:-4px 0 10px">Clients' "Send to you" button messages this number.</p>
         <label style="margin:0">Brand colour<input type="color" data-bind="accent" value="${E(S.settings.accent)}" style="height:46px;padding:4px"></label></div>
+      <div class="card"><div class="between"><h3 style="margin:0">Your packages</h3><button class="btn sm" data-a="addPkgPreset">+ Add</button></div>
+        <p class="small muted">Pick these in one tap at the end of a consultation.</p>
+        ${(S.settings.packages || []).map((k, i) => `<div class="list-item"><div class="grow"><b>${E(k.name)}</b><div class="small muted">${E(k.sessions)} sessions</div></div><b>${money(k.price)}</b><button class="icon x" data-a="delPkgPreset" data-i="${i}">✕</button></div>`).join('') || '<p class="small muted" style="margin:0">None yet.</p>'}</div>
       <div class="card"><h3>Backup</h3>
         <p class="small">Everything is stored on this phone only. Back up weekly and keep the file somewhere safe (Google Drive, email to yourself). You can also restore it on another device.</p>
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.4 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.5 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -600,6 +612,7 @@ V.settings = () => {
 
 /* ---------- photos ---------- */
 const photoURLs = {};
+let photoTarget = '';
 async function loadPhotos() {
   for (const img of document.querySelectorAll('img[data-photo]')) {
     const id = img.dataset.photo;
@@ -616,11 +629,12 @@ async function resizeImage(file, max = 1100) {
 }
 $('#photoIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
-  const c = client(route.id); if (!f || !c) return;
+  const tgt = photoTarget; photoTarget = '';
+  const c = tgt === 'consult' ? consult(route.kid) : client(route.id); if (!f || !c) return;
   try {
     const blob = await resizeImage(f); const id = CB.uid();
     await DB.put('photos', id, blob);
-    c.photos.push({ id, date: CB.today(), label: '' }); await saveNow(); render(); toast('Photo saved');
+    c.photos.push({ id, date: CB.today(), label: tgt === 'consult' ? ['Front', 'Side', 'Back'][c.photos.length] || '' : '' }); await saveNow(); render(); toast('Photo saved');
   } catch (err) { toast('Could not add that photo.'); }
 });
 
@@ -658,6 +672,7 @@ async function importFlow(raw) {
   const code = m ? m[1] : String(raw).trim().replace(/\s/g, '');
   let d;
   try { d = await CB.unpack(code); } catch (e) { toast('That link looks broken or cut off. Ask the client to send it again.'); return false; }
+  if (d && d.t === 'pre') return importPre(d);
   if (!d || d.t !== 'log') { toast('That isn\'t a client log.'); return false; }
   const c = client(d.cid);
   if (!c) { toast(`No client in your app matches this log${d.name ? ' from ' + d.name : ''}.`); return false; }
@@ -881,6 +896,291 @@ A.back = () => history.back();
 A.filter = d => swap({ ...route, filter: d.f });
 A.openClient = d => go({ view: 'client', tab: 'clients', id: d.id, sub: d.sub || 'overview' });
 A.sub = d => swap({ ...route, sub: d.sub });
+/* ---------- consultations (leads + existing clients) ---------- */
+const CSTEPS = [['goals', 'Goals'], ['life', 'Lifestyle'], ['health', 'Health'], ['measure', 'Measure'], ['plan', 'Plan & sign-up']];
+const CSTATUS = { new: ['To do', ''], sent: ['Form sent', 'warn'], received: ['Form back', 'acc'], follow: ['Follow up', 'warn'], signed: ['Signed up', 'good'], lost: ['Not now', 'bad'] };
+function blankAnswers() {
+  return { goals: [], goalText: '', whyNow: '', success: '', barriers: '', motivation: '', level: '', history: '', job: '', sleep: '', stress: '', diet: '', alcohol: '',
+    daysPerWeek: 0, ptPerWeek: 0, times: '', parq: {}, conditions: [], healthDetails: '', gpCleared: false, gpDate: '' };
+}
+const consult = id => S.consults.find(k => k.id === id);
+function getPath(o, path) { return path.split('.').reduce((a, k) => a == null ? a : a[k], o); }
+function cleanAnswers(a) {
+  const str = (v, n = 600) => String(v == null ? '' : v).slice(0, n), arr = v => Array.isArray(v) ? v : [];
+  const parq = {}; CB.PARQ.forEach((_, i) => { const v = a.parq && a.parq[i]; if (v === true || v === false) parq[i] = v; });
+  return { name: str(a.name, 80), phone: str(a.phone, 30), email: str(a.email, 120), goals: arr(a.goals).filter(g => GOAL_KEYS.includes(g)), goalText: str(a.goalText), whyNow: str(a.whyNow), barriers: str(a.barriers),
+    level: LEVELS.includes(a.level) ? a.level : '', history: str(a.history, 1200), job: CB.JOBS.includes(a.job) ? a.job : '', sleep: CB.num(a.sleep) || '', stress: CB.num(a.stress) || '',
+    diet: str(a.diet), alcohol: str(a.alcohol, 120), daysPerWeek: Math.min(6, CB.num(a.daysPerWeek)) || 0, times: str(a.times, 200), parq,
+    conditions: arr(a.conditions).filter(k => COND[k]), healthDetails: str(a.healthDetails, 1200) };
+}
+function parqYes(k) { return Object.values(k.answers.parq || {}).some(v => v === true); }
+function cProfile(k) { return { goals: k.answers.goals, daysPerWeek: k.answers.daysPerWeek, ptPerWeek: k.answers.ptPerWeek, level: k.answers.level, conditions: k.answers.conditions }; }
+function cchips(path, items, mode) {
+  const k = consult(route.kid), cur = getPath(k, path);
+  return `<div class="btns" style="margin:4px 0 12px">${items.map(([v, l]) => {
+    const on = mode === 'multi' ? (cur || []).includes(v) : String(cur) === String(v);
+    return `<button type="button" class="btn sm ${on ? '' : 'ghost'}" data-a="cset" data-p="${path}" data-v="${E(v)}" data-m="${mode}">${E(l)}</button>`; }).join('')}</div>`;
+}
+const fromForm = (k, f) => k.formKeys && k.formKeys.includes(f) ? ' <span class="pill acc" style="font-size:10px;padding:1px 6px">from form</span>' : '';
+
+V.consults = () => {
+  const groups = [['To do', x => ['new', 'sent', 'received'].includes(x.status)], ['Follow up', x => x.status === 'follow'], ['Signed up', x => x.status === 'signed'], ['Not now', x => x.status === 'lost']];
+  const row = x => { const [l, cls] = CSTATUS[x.status] || CSTATUS.new; const due = x.status === 'follow' && x.followUp && x.followUp <= CB.today();
+    return `<div class="list-item tap" data-a="openConsult" data-kid="${E(x.id)}"><div class="avatar" style="background:${x.clientId ? 'var(--ink)' : 'var(--accent)'}">${E(initials(x.person.name))}</div>
+      <div class="grow"><b>${E(x.person.name || 'New lead')}</b><div class="small muted">${x.when ? E(CB.fmtDate(x.when.slice(0, 10))) + ' ' + E(x.when.slice(11, 16)) : 'No time set'}${x.source ? ' · ' + E(x.source) : ''}${x.clientId && x.status !== 'signed' ? ' · existing client' : ''}</div></div>
+      <span class="pill ${due ? 'bad' : cls}">${due ? 'Follow up due' : E(l)}</span></div>`; };
+  const sorted = [...S.consults].sort((a, b) => (a.when || a.created || '').toString().localeCompare((b.when || b.created || '').toString()));
+  return {
+    title: 'Consultations', right: `<button class="btn sm" data-a="newConsult">+ New</button>`,
+    html: S.consults.length ? groups.map(([t, f]) => { const xs = sorted.filter(f); return xs.length ? `<h3 style="margin-top:14px">${t} (${xs.length})</h3><div class="card">${xs.map(row).join('')}</div>` : ''; }).join('')
+      : `<div class="card empty"><h3>No consultations yet</h3><p>Add a lead from the gym floor or book a review with an existing client. You can send them a form to fill in first.</p><button class="btn" data-a="newConsult">+ New consultation</button></div>`
+  };
+};
+
+V.consult = () => {
+  const k = consult(route.kid);
+  if (!k) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  const step = route.step || 'goals', si = CSTEPS.findIndex(x => x[0] === step), a = k.answers;
+  bind = { obj: k, after: () => save() };
+  const [sl, scls] = CSTATUS[k.status] || CSTATUS.new;
+  const head = `<div class="card"><div class="between"><div><b>${E(k.person.name || 'New lead')}</b><div class="small muted">${k.clientId ? 'Existing client' : 'New lead'}${k.when ? ' · ' + E(CB.fmtDate(k.when.slice(0, 10))) + ' ' + E(k.when.slice(11, 16)) : ''}</div></div><span class="pill ${scls}">${E(sl)}</span></div>
+      <div class="btns" style="margin-bottom:0">${k.status !== 'signed' ? `<button class="btn wa sm" data-a="sendPreform">${k.preAt ? 'Resend form' : 'Send pre-consult form'}</button>` : ''}
+        ${k.person.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${E('https://wa.me/' + CB.waPhone(k.person.phone))}">WhatsApp</a>` : ''}
+        <button class="btn ghost sm" data-a="consultPrint">Print / PDF</button></div>
+      ${k.preAt ? `<p class="small" style="margin:8px 0 0">✅ Their form came back ${E(CB.fmtDate(new Date(k.preAt).toISOString().slice(0, 10)))}. Answers marked <span class="pill acc" style="font-size:10px;padding:1px 6px">from form</span> are theirs. Go through them together.</p>` : ''}</div>
+    <div class="seg">${CSTEPS.map(([s, l], i) => `<button class="${s === step ? 'on' : ''}" data-a="cstep" data-s="${s}">${i + 1}. ${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (step === 'goals') body = `<div class="card"><h3>Who</h3>
+      <label>Full name<input data-bind="person.name" value="${E(k.person.name)}"></label>
+      <div class="grid2"><label>Phone<input type="tel" data-bind="person.phone" value="${E(k.person.phone)}"></label><label>Email<input type="email" data-bind="person.email" value="${E(k.person.email)}"></label></div>
+      <label>Consultation time<input type="datetime-local" data-bind="when" value="${E(k.when || '')}"></label>
+      <label style="margin:0">Where they came from<input data-bind="source" value="${E(k.source || '')}" placeholder="e.g. Snap gym floor"></label></div>
+    <div class="card"><h3>Goals${fromForm(k, 'goals')}</h3><p class="small muted" style="margin:0">Tap the main goal first.</p>
+      ${cchips('answers.goals', GOAL_KEYS.map(g => [g, (a.goals[0] === g ? '★ ' : '') + GOALS[g]]), 'multi')}
+      <label>Goal in their words${fromForm(k, 'goalText')}<textarea data-bind="answers.goalText">${E(a.goalText)}</textarea></label>
+      <label>Why now?${fromForm(k, 'whyNow')}<textarea data-bind="answers.whyNow">${E(a.whyNow)}</textarea></label>
+      <label>What does success look like in 12 weeks?<textarea data-bind="answers.success">${E(a.success)}</textarea></label>
+      <label>What's stopped them before?${fromForm(k, 'barriers')}<textarea data-bind="answers.barriers">${E(a.barriers)}</textarea></label>
+      <span class="small muted" style="font-weight:750">How committed are they? (1–10)</span>${cchips('answers.motivation', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, n]), 'num')}</div>`;
+  if (step === 'life') body = `<div class="card"><h3>Training</h3>
+      <span class="small muted" style="font-weight:750">Experience${fromForm(k, 'level')}</span>${cchips('answers.level', LEVELS.map(l => [l, l]), 'single')}
+      <label>Training & sport history${fromForm(k, 'history')}<textarea data-bind="answers.history">${E(a.history)}</textarea></label>
+      <span class="small muted" style="font-weight:750">Days a week they can train${fromForm(k, 'daysPerWeek')}</span>${cchips('answers.daysPerWeek', [1, 2, 3, 4, 5, 6].map(n => [n, n]), 'num')}
+      <span class="small muted" style="font-weight:750">PT sessions a week with you</span>${cchips('answers.ptPerWeek', [0, 1, 2, 3, 4, 5].map(n => [n, n]), 'num')}
+      <label style="margin:0">Best times${fromForm(k, 'times')}<input data-bind="answers.times" value="${E(a.times)}"></label></div>
+    <div class="card"><h3>Lifestyle</h3>
+      <span class="small muted" style="font-weight:750">Job${fromForm(k, 'job')}</span>${cchips('answers.job', CB.JOBS.map(j => [j, j]), 'single')}
+      <div class="grid2"><label>Sleep (hrs)${fromForm(k, 'sleep')}<input inputmode="decimal" data-bind="answers.sleep" value="${E(a.sleep)}"></label><label>Stress (1–10)${fromForm(k, 'stress')}<input inputmode="numeric" data-bind="answers.stress" value="${E(a.stress)}"></label></div>
+      <label>Typical day of eating${fromForm(k, 'diet')}<textarea data-bind="answers.diet">${E(a.diet)}</textarea></label>
+      <label style="margin:0">Alcohol per week${fromForm(k, 'alcohol')}<input data-bind="answers.alcohol" value="${E(a.alcohol)}"></label></div>`;
+  if (step === 'health') {
+    const yes = parqYes(k);
+    body = `<h3>Health screen${fromForm(k, 'parq')}</h3>
+      ${CB.PARQ.map((q, i) => { const v = (a.parq || {})[i]; return `<div class="card" style="padding:12px"><p style="margin:0 0 8px;font-weight:650">${i + 1}. ${E(q)}</p>
+        <div class="btns" style="margin:0"><button class="btn sm ${v === true ? 'danger' : 'ghost'}" style="${v === true ? 'background:var(--bad);color:#fff;border-color:var(--bad)' : ''}" data-a="cparq" data-i="${i}" data-v="1">Yes</button><button class="btn sm ${v === false ? '' : 'ghost'}" data-a="cparq" data-i="${i}" data-v="0">No</button></div></div>`; }).join('')}
+      ${yes ? `<div class="card" style="background:#fff4f4;border-color:#f3c9c9"><b>GP clearance advised</b><p class="small" style="margin:4px 0 8px">They answered yes to at least one question. Get written clearance from their GP before training starts.</p>
+        <label class="check" style="margin:0 0 8px"><input type="checkbox" data-bind="answers.gpCleared" ${a.gpCleared ? 'checked' : ''}> GP clearance received</label>
+        ${a.gpCleared ? `<label style="margin:0">Date received<input type="date" data-bind="answers.gpDate" value="${E(a.gpDate)}"></label>` : ''}</div>` : ''}
+      <div class="card"><h3>Conditions${fromForm(k, 'conditions')}</h3>${cchips('answers.conditions', CONDITIONS.map(x => [x.k, x.label]), 'multi')}
+        <label style="margin:0">Details: injuries, operations, medication${fromForm(k, 'healthDetails')}<textarea data-bind="answers.healthDetails">${E(a.healthDetails)}</textarea></label></div>
+      <div class="card"><h3>Declaration & signature</h3>
+        <p class="small" style="margin-top:0">I confirm the answers above are true to the best of my knowledge. I'll tell ${E(S.settings.coachName)} about any change in my health. I understand exercise carries some risk, and I'll stop and say if I feel unwell.</p>
+        ${k.signature && k.signature.data ? `<img src="${E(k.signature.data)}" style="width:100%;max-height:150px;object-fit:contain;border:1.5px solid var(--line);border-radius:12px;background:#fff" alt="Signature">
+          <p class="small muted">Signed by ${E(k.signature.name)} on ${E(CB.fmtDate(k.signature.date, true))}</p><button class="btn ghost sm" data-a="sigClear">Clear signature</button>` :
+        `<label>Their full name<input id="sigName" value="${E(k.person.name)}"></label>
+          <canvas id="sigPad" style="width:100%;height:160px;border:1.5px dashed var(--line);border-radius:12px;background:#fff;touch-action:none;display:block"></canvas>
+          <div class="btns"><button class="btn ghost sm" data-a="sigReset">Clear</button><button class="btn sm" data-a="sigSave">Save signature</button><span class="small muted" id="sigStatus" style="align-self:center"></span></div>`}</div>`;
+  }
+  if (step === 'measure') body = `<div class="card"><h3>Starting measurements</h3>
+      <div class="grid2"><label>Weight (kg)<input inputmode="decimal" data-bind="measure.weight" value="${E(k.measure.weight)}"></label><label>Height (cm)<input inputmode="decimal" data-bind="measure.height" value="${E(k.measure.height)}"></label></div>
+      <div class="grid2"><label>Waist (cm)<input inputmode="decimal" data-bind="measure.waist" value="${E(k.measure.waist)}"></label><label>Hips (cm)<input inputmode="decimal" data-bind="measure.hips" value="${E(k.measure.hips)}"></label></div>
+      <div class="grid2"><label>Chest (cm)<input inputmode="decimal" data-bind="measure.chest" value="${E(k.measure.chest)}"></label><label>Arm (cm)<input inputmode="decimal" data-bind="measure.arm" value="${E(k.measure.arm)}"></label></div>
+      <div class="grid2"><label style="margin:0">Thigh (cm)<input inputmode="decimal" data-bind="measure.thigh" value="${E(k.measure.thigh)}"></label><label style="margin:0">Body fat %<input inputmode="decimal" data-bind="measure.bf" value="${E(k.measure.bf)}"></label></div>
+      ${CB.num(k.measure.weight) && CB.num(k.measure.height) ? `<p class="small muted" style="margin:10px 0 0">BMI ${(CB.num(k.measure.weight) / Math.pow(CB.num(k.measure.height) / 100, 2)).toFixed(1)}</p>` : ''}</div>
+    <div class="card"><div class="between"><h3 style="margin:0">Starting photos</h3><button class="btn sm" data-a="cPhoto">+ Photo</button></div>
+      <p class="small muted">Ask first. Stored on this phone only, never sent in links.</p>
+      ${k.photos.length ? `<div class="photos">${k.photos.map(p => `<figure><img data-photo="${E(p.id)}" alt=""><figcaption>${E(p.label || '')}</figcaption></figure>`).join('')}</div>` : ''}</div>`;
+  if (step === 'plan') {
+    const recs = recommend(cProfile(k)).slice(0, 3), pk = k.package;
+    body = `<div class="card"><h3>Recommended programme</h3>
+        ${recs.map((r, i) => `<label class="check" style="margin:0 0 10px;align-items:flex-start"><input type="radio" name="rec" data-a="cprog" data-lid="${E(r.L.id)}" ${k.progLid === r.L.id ? 'checked' : ''}>
+          <span><b>${E(r.L.name)}</b>${i === 0 ? ' <span class="pill acc">Best match</span>' : ''}<br><span class="small muted" style="font-weight:500">${E(r.why.filter(w => !w.startsWith('⚠')).join(' · '))}${r.changes.length ? ` · ${r.changes.length} health swap${r.changes.length > 1 ? 's' : ''}` : ''}</span></span></label>`).join('')}
+        <label class="check" style="margin:0"><input type="radio" name="rec" data-a="cprog" data-lid="" ${!k.progLid ? 'checked' : ''}> <span>Choose later</span></label>
+        <p class="small" style="margin:10px 0 0"><b>PT split:</b> ${E(ptSplit(cProfile(k), recs[0] ? recs[0].L.days : 3))}</p></div>
+      <div class="card"><h3>Package</h3>
+        ${(S.settings.packages || []).length ? `<div class="btns" style="margin-top:0">${S.settings.packages.map((p, i) => `<button class="btn sm ${pk.name === p.name ? '' : 'ghost'}" data-a="cpkg" data-i="${i}">${E(p.name)} · ${money(p.price)}</button>`).join('')}</div>` : '<p class="small muted" style="margin-top:0">Tip: save your usual packages in Settings to pick them in one tap.</p>'}
+        <label>Package name<input data-bind="package.name" value="${E(pk.name)}" placeholder="e.g. 10 PT sessions"></label>
+        <div class="grid2"><label>Sessions<input inputmode="numeric" data-bind="package.sessions" value="${E(pk.sessions)}"></label><label>Price £<input inputmode="decimal" data-bind="package.price" value="${E(pk.price)}"></label></div>
+        <label class="check"><input type="checkbox" data-bind="package.paidNow" ${pk.paidNow ? 'checked' : ''}> Paid today</label>
+        ${pk.paidNow ? `<label style="margin:0">Paid by<select data-bind="package.method">${['Bank transfer', 'Cash', 'Card', 'Other'].map(m => `<option ${pk.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}</div>
+      <div class="card"><h3>Outcome</h3>
+        ${cchips('outcome', [['signed', '✅ Signed up'], ['follow', '🤔 Thinking about it'], ['lost', '✖ Not now']], 'single')}
+        ${k.outcome === 'follow' ? `<label>Follow up on<input type="date" data-bind="followUp" value="${E(k.followUp || '')}"></label>` : ''}
+        <label style="margin:0">Notes<textarea data-bind="notes" placeholder="Objections, what they liked, next steps">${E(k.notes || '')}</textarea></label></div>
+      <button class="btn danger wide" data-a="consultDelete">Delete consultation</button>`;
+  }
+  const next = CSTEPS[si + 1];
+  return {
+    title: 'Consultation', back: true, html: head + body,
+    fab: next ? `<button class="btn" data-a="cstep" data-s="${next[0]}">Next: ${next[1]} ›</button>` : `<button class="btn" data-a="consultFinish">${k.status === 'signed' ? 'Save changes' : 'Finish consultation'}</button>`,
+    after() { if (k.preAt && !k.preSeen) { k.preSeen = true; save(); } if (step === 'measure') loadPhotos(); if (step === 'health') initSigPad(); }
+  };
+};
+
+/* signature pad */
+let sigDirty = false;
+function initSigPad() {
+  const cv = $('#sigPad'); if (!cv) return;
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0d0f14';
+  let drawing = false; sigDirty = false;
+  const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); drawing = true; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 0.1, y + 0.1); ctx.stroke(); sigDirty = true; });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
+  let t;
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, () => {
+    if (!drawing) return; drawing = false;
+    clearTimeout(t); t = setTimeout(() => storeSig(false), 900);
+  }));
+}
+function storeSig(show) {
+  const k = consult(route.kid), cv = $('#sigPad'); if (!k || !cv || !sigDirty) return false;
+  const nm = (($('#sigName') || {}).value || '').trim();
+  const out = document.createElement('canvas'); out.width = 600; out.height = Math.round(600 * cv.height / cv.width);
+  const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0, out.width, out.height);
+  k.signature = { data: out.toDataURL('image/jpeg', 0.7), name: nm || k.person.name, date: CB.today() }; save();
+  const st = $('#sigStatus'); if (st) st.textContent = 'Signature saved ✓';
+  if (show) render();
+  return true;
+}
+A.sigReset = () => { const k = consult(route.kid); if (k) { k.signature = null; save(); } initSigPad(); const st = $('#sigStatus'); if (st) st.textContent = ''; };
+A.sigSave = () => {
+  if (!sigDirty) return toast('Ask them to sign in the box');
+  if (!(($('#sigName') || {}).value || '').trim()) return toast('Add their full name');
+  storeSig(true); toast('Signed ✓');
+};
+A.sigClear = () => { const k = consult(route.kid); if (confirm('Remove this signature?')) { k.signature = null; save(); render(); } };
+
+/* consult actions */
+A.newConsult = d => {
+  const act = S.clients.filter(c => c.status !== 'ended').sort((a, b) => a.name.localeCompare(b.name));
+  sheet('New consultation', `<label>Name<input name="name" autocomplete="off" value=""></label>
+    <label>Phone (WhatsApp)<input name="phone" type="tel" placeholder="07…"></label>
+    <label>When (optional)<input type="datetime-local" name="when"></label><label>Where they came from<input name="source" placeholder="e.g. Snap gym floor"></label>
+    ${act.length ? `<label>…or an existing client (review)<select name="cid"><option value="">New lead</option>${act.map(c => `<option value="${E(c.id)}" ${d && d.id === c.id ? 'selected' : ''}>${E(c.name)}</option>`).join('')}</select></label>` : ''}`, 'Start', f => {
+    const c = f.cid ? client(f.cid) : null;
+    if (!c && !f.name.trim()) { toast('Add a name'); return false; }
+    const k = { id: CB.uid(), created: Date.now(), status: 'new', clientId: c ? c.id : '', when: f.when || '', source: f.source || '',
+      person: { name: c ? c.name : f.name.trim(), phone: c ? (c.phone || '') : f.phone.trim(), email: c ? (c.email || '') : '' },
+      answers: blankAnswers(), measure: {}, photos: [], package: { name: '', sessions: '', price: '', paidNow: false, method: 'Bank transfer' }, outcome: '', notes: '' };
+    if (c) Object.assign(k.answers, { goals: [...(c.goals || [])], goalText: c.goal || '', level: c.level || '', daysPerWeek: c.daysPerWeek || 0, ptPerWeek: c.ptPerWeek || 0, conditions: [...(c.conditions || [])], healthDetails: c.health || '' });
+    S.consults.push(k); save(); go({ view: 'consult', tab: 'consults', kid: k.id, step: 'goals' });
+  });
+};
+A.consultForClient = () => A.newConsult({ id: route.id });
+A.openConsult = d => go({ view: 'consult', tab: 'consults', kid: d.kid, step: 'goals' });
+A.cstep = d => { route = { ...route, step: d.s }; history.replaceState(route, ''); render(); window.scrollTo(0, 0); };
+A.cset = d => {
+  const k = consult(route.kid), v = d.m === 'num' ? +d.v : d.v, ks = d.p.split('.'), last = ks.pop(), o = ks.reduce((a, x) => a[x], k);
+  if (d.m === 'multi') { o[last] = o[last] || []; const i = o[last].indexOf(v); i >= 0 ? o[last].splice(i, 1) : o[last].push(v); }
+  else o[last] = String(o[last]) === String(v) ? (d.m === 'num' ? 0 : '') : v;
+  if (d.p === 'answers.ptPerWeek' && k.answers.daysPerWeek && k.answers.ptPerWeek > k.answers.daysPerWeek) k.answers.daysPerWeek = k.answers.ptPerWeek;
+  save(); render();
+};
+A.cparq = d => { const k = consult(route.kid); k.answers.parq = k.answers.parq || {}; k.answers.parq[d.i] = d.v === '1'; save(); render(); };
+A.cprog = d => { const k = consult(route.kid); k.progLid = d.lid; save(); return 'follow'; };
+A.cpkg = d => { const k = consult(route.kid), p = S.settings.packages[+d.i]; Object.assign(k.package, { name: p.name, sessions: p.sessions, price: p.price }); save(); render(); };
+A.cPhoto = () => { photoTarget = 'consult'; $('#photoIn').click(); };
+A.consultDelete = async () => {
+  const k = consult(route.kid); if (!confirm('Delete this consultation? Photos taken in it are deleted too (unless they were moved to a client).')) return;
+  if (k.status !== 'signed') for (const p of k.photos) await DB.del('photos', p.id);
+  S.consults = S.consults.filter(x => x.id !== k.id); save(); history.back();
+};
+A.sendPreform = async () => {
+  const k = consult(route.kid);
+  if (!CB.waPhone(S.settings.phone)) return toast('Add your WhatsApp number in Settings first, so their answers come back to you');
+  const url = appBase() + 'consult.html#f=' + await CB.pack({ t: 'preform', v: 1, kid: k.id, name: k.person.name, phone: k.person.phone,
+    coach: { name: S.settings.coachName, business: S.settings.business, phone: CB.waPhone(S.settings.phone), accent: S.settings.accent, app: appBase() + 'index.html' } });
+  const text = `Hi ${first(k.person.name)}, before we meet could you fill this in? It takes about 5 minutes and helps me plan the right programme for you 💪\n${url}`;
+  if (k.status === 'new') k.status = 'sent'; save();
+  const link = CB.waLink(k.person.phone, text);
+  if (!window.open(link, '_blank')) location.href = link;
+  render();
+};
+A.consultPrint = () => {
+  const k = consult(route.kid), a = k.answers, row = (l, v) => v !== '' && v != null && !(Array.isArray(v) && !v.length) ? `<tr><th style="width:38%">${E(l)}</th><td>${E(Array.isArray(v) ? v.join(', ') : v)}</td></tr>` : '';
+  $('#printArea').innerHTML = `<h2>Consultation: ${E(k.person.name)}</h2><p>${E(S.settings.business)} · ${E(S.settings.coachName)} · ${E(CB.fmtDate(k.when ? k.when.slice(0, 10) : CB.today(), true))}</p>
+    <table class="t">${row('Phone', k.person.phone)}${row('Email', k.person.email)}${row('Goals', a.goals.map(g => GOALS[g]))}${row('In their words', a.goalText)}${row('Why now', a.whyNow)}${row('Success in 12 weeks', a.success)}${row('Barriers', a.barriers)}${row('Commitment', a.motivation ? a.motivation + '/10' : '')}
+    ${row('Experience', a.level)}${row('History', a.history)}${row('Days / week', a.daysPerWeek || '')}${row('PT / week', a.ptPerWeek || '')}${row('Best times', a.times)}${row('Job', a.job)}${row('Sleep (hrs)', a.sleep)}${row('Stress', a.stress ? a.stress + '/10' : '')}${row('Diet', a.diet)}${row('Alcohol', a.alcohol)}</table>
+    <h3 style="margin-top:14px">Health screen</h3><table class="t">${CB.PARQ.map((q, i) => `<tr><td>${i + 1}. ${E(q)}</td><td style="width:60px"><b>${a.parq && a.parq[i] === true ? 'YES' : a.parq && a.parq[i] === false ? 'No' : '–'}</b></td></tr>`).join('')}</table>
+    <table class="t">${row('Conditions', a.conditions.map(x => COND[x] ? COND[x].label : x))}${row('Details', a.healthDetails)}${parqYes(k) ? row('GP clearance', a.gpCleared ? 'Received ' + (a.gpDate || '') : 'NOT YET RECEIVED') : ''}</table>
+    <h3 style="margin-top:14px">Measurements</h3><table class="t">${['weight', 'height', 'waist', 'hips', 'chest', 'arm', 'thigh', 'bf'].map(m => row(m[0].toUpperCase() + m.slice(1), k.measure[m])).join('')}</table>
+    <h3 style="margin-top:14px">Plan</h3><table class="t">${row('Programme', k.progLid ? (LIBRARY.find(x => x.id === k.progLid) || {}).name : '')}${row('Package', k.package.name ? `${k.package.name} (${k.package.sessions} sessions, ${money(k.package.price)})${k.package.paidNow ? ', paid' : ''}` : '')}${row('Outcome', (CSTATUS[k.status] || [''])[0])}${row('Notes', k.notes)}</table>
+    ${k.signature && k.signature.data ? `<h3 style="margin-top:14px">Declaration</h3><p class="small">Answers confirmed true. Will report health changes.</p><img src="${E(k.signature.data)}" style="max-width:300px;border-bottom:1px solid #000"><p>${E(k.signature.name)} · ${E(CB.fmtDate(k.signature.date, true))}</p>` : '<p><b>Not signed.</b></p>'}`;
+  document.body.classList.add('printing');
+  window.onafterprint = () => { document.body.classList.remove('printing'); $('#printArea').innerHTML = ''; };
+  setTimeout(() => window.print(), 100);
+};
+A.consultFinish = async () => {
+  const k = consult(route.kid), a = k.answers;
+  if (!k.outcome) { toast('Pick an outcome first'); return; }
+  if (k.outcome === 'lost') { k.status = 'lost'; save(); toast('Saved as not now'); history.back(); return; }
+  if (k.outcome === 'follow') { k.status = 'follow'; if (!k.followUp) k.followUp = daysAgo(-3); save(); toast(`Follow-up set for ${CB.fmtDate(k.followUp)}. It'll show on Home.`); history.back(); return; }
+  if (CB.PARQ.some((_, i) => !a.parq || typeof a.parq[i] !== 'boolean')) { toast('Finish the health screen first (step 3)'); return swapStep('health'); }
+  if (!(k.signature && k.signature.data) && !confirm('They haven\'t signed the declaration. Sign them up anyway?')) return swapStep('health');
+  if (parqYes(k) && !a.gpCleared && !confirm('They answered yes on the health screen and GP clearance isn\'t ticked. Sign them up anyway? (Don\'t start training until you have it.)')) return;
+  let c = k.clientId && client(k.clientId);
+  const prof = { name: k.person.name.trim() || 'New client', phone: k.person.phone, email: k.person.email, goals: [...a.goals], goal: a.goalText, daysPerWeek: a.daysPerWeek, ptPerWeek: a.ptPerWeek, level: a.level,
+    conditions: [...a.conditions], healthChecked: true, health: [a.healthDetails, parqYes(k) ? `Health screen: yes to ${CB.PARQ.filter((_, i) => a.parq[i]).length} question(s)${a.gpCleared ? `, GP cleared ${a.gpDate || ''}` : ', GP clearance pending'}` : ''].filter(Boolean).join('\n') };
+  if (c) Object.assign(c, prof);
+  else { c = fixClient({ id: CB.uid(), ...prof, start: CB.today(), status: 'active' }); S.clients.push(c); }
+  if (!k.converted) {
+    const pk = k.package;
+    if (pk.name || CB.num(pk.sessions) || CB.num(pk.price)) {
+      c.packages.push({ id: CB.uid(), date: CB.today(), name: pk.name || `${CB.num(pk.sessions)} sessions`, sessions: CB.num(pk.sessions), price: CB.num(pk.price) });
+      if (pk.paidNow && CB.num(pk.price)) c.payments.push({ id: CB.uid(), amount: CB.num(pk.price), date: CB.today(), method: pk.method || '', note: pk.name || 'Package' });
+    }
+    const m = k.measure;
+    if (CB.num(m.weight) || CB.num(m.waist)) c.weighins.push({ id: CB.uid(), date: CB.today(), weight: CB.num(m.weight) || '', waist: CB.num(m.waist) || '', hips: CB.num(m.hips) || '', chest: CB.num(m.chest) || '', bf: CB.num(m.bf) || '', notes: 'Consultation', source: 'coach', seen: true });
+    k.photos.forEach(p => c.photos.push({ id: p.id, date: CB.today(), label: p.label || 'Start' }));
+    if (k.progLid && (!c.programme || canChangeProg(c))) { const np = libToProg(LIBRARY.find(x => x.id === k.progLid)); adjustProg(np, c.conditions); setProgramme(c, np); }
+    k.converted = true;
+  }
+  c.consults = c.consults || []; if (!c.consults.includes(k.id)) c.consults.push(k.id);
+  k.clientId = c.id; k.status = 'signed'; await saveNow();
+  toast(`${first(c.name)} is signed up 🎉`);
+  go({ view: 'client', tab: 'clients', id: c.id, sub: k.progLid ? 'training' : 'overview' });
+};
+function swapStep(s) { route = { ...route, step: s }; history.replaceState(route, ''); render(); window.scrollTo(0, 0); }
+A.addPkgPreset = () => sheet('Add a package', `<label>Name<input name="name" placeholder="e.g. 10 PT sessions"></label><div class="grid2"><label>Sessions<input name="sessions" inputmode="numeric"></label><label>Price £<input name="price" inputmode="decimal"></label></div>`, 'Save', f => {
+  if (!f.name.trim()) { toast('Add a name'); return false; }
+  S.settings.packages = S.settings.packages || []; S.settings.packages.push({ name: f.name.trim(), sessions: CB.num(f.sessions), price: CB.num(f.price) }); save(); render();
+});
+A.delPkgPreset = d => { S.settings.packages.splice(+d.i, 1); save(); render(); };
+
+/* import a pre-consult form */
+async function importPre(d) {
+  let k = consult(d.kid); const ans = cleanAnswers(d.answers || {});
+  if (!k) {
+    k = { id: String(d.kid || CB.uid()).slice(0, 40), created: Date.now(), status: 'new', clientId: '', when: '', source: 'Pre-consult form', person: { name: ans.name, phone: ans.phone, email: ans.email },
+      answers: blankAnswers(), measure: {}, photos: [], package: { name: '', sessions: '', price: '', paidNow: false, method: 'Bank transfer' }, outcome: '', notes: '' };
+    S.consults.push(k);
+  }
+  ['name', 'phone', 'email'].forEach(f => { if (ans[f] && !k.person[f]) k.person[f] = ans[f]; });
+  k.formKeys = [];
+  for (const [f, v] of Object.entries(ans)) {
+    if (['name', 'phone', 'email'].includes(f)) continue;
+    const empty = v === '' || v === 0 || (Array.isArray(v) && !v.length) || (f === 'parq' && !Object.keys(v).length);
+    if (empty) continue;
+    k.answers[f] = Array.isArray(v) ? [...v] : (typeof v === 'object' ? { ...v } : v); k.formKeys.push(f);
+  }
+  k.preAt = Date.now(); k.preSeen = false; if (['new', 'sent'].includes(k.status)) k.status = 'received';
+  await saveNow();
+  toast(`${first(k.person.name) || 'Lead'}'s pre-consult form is in ✅${parqYes(k) ? ' · health flag' : ''}`);
+  go({ view: 'consult', tab: 'consults', kid: k.id, step: 'goals' });
+}
+
 A.addClient = () => { setupDraft = null; go({ view: 'setup', tab: 'clients' }); };
 function setProgramme(c, np) {
   if (c.programme) c.oldProgs.unshift(c.programme);
@@ -1062,7 +1362,7 @@ A.tplNew = () => { const t = blankProg('New template'); t.start = ''; S.template
 A.tplOpen = d => go({ view: 'template', tab: 'programmes', tid: d.tid });
 A.tplDup = () => { const t = copyProg(prog); t.name += ' (copy)'; S.templates.push(t); save(); swap({ ...route, tid: t.id }); toast('Duplicated'); };
 A.tplDel = () => { if (confirm('Delete this template? Clients who already have a copy keep theirs.')) { S.templates = S.templates.filter(t => t.id !== route.tid); save(); history.back(); } };
-A.importPaste = () => sheet('Import client log', `<p class="small" style="margin-top:0">Normally you just tap the link your client sends on WhatsApp. If that doesn't open this app, copy their whole message and paste it here.</p>
+A.importPaste = () => sheet('Import from WhatsApp', `<p class="small" style="margin-top:0">For workout logs and pre-consult forms. Normally you just tap the link they send on WhatsApp. If that doesn't open this app, copy their whole message and paste it here.</p>
   <label>Message or link<textarea name="code" style="min-height:110px" placeholder="Paste here"></textarea></label>`, 'Import', f => importFlow(f.code));
 A.backup = () => backup();
 A.restore = () => $('#restoreIn').click();
@@ -1088,7 +1388,7 @@ window.addEventListener('popstate', e => { closeSheets(); route = e.state || { t
   try { await DB.open(); S = (await DB.get('kv', 'state')) || defaults(); }
   catch (e) { document.body.innerHTML = '<p style="padding:20px">This browser blocked storage (private mode?). Open Coach Book in normal Chrome.</p>'; return; }
   S.settings = Object.assign(defaults().settings, S.settings || {});
-  S.templates = S.templates || []; S.clients.forEach(fixClient);
+  S.templates = S.templates || []; S.consults = S.consults || []; S.settings.packages = S.settings.packages || []; S.clients.forEach(fixClient);
   applyAccent();
   $('#exlist').innerHTML = exerciseNames().map(n => `<option value="${E(n)}">`).join('');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

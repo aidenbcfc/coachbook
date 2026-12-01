@@ -8,11 +8,10 @@
 <link rel="manifest" href="client.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.4">
+<link rel="stylesheet" href="styles.css?v=1.5">
 <title>My programme</title>
 <style>
-  .printonly { display: none; }
-  @media print { .printonly { display: block; } #app { display: none; } }
+  @media print { #print { display: block !important; } #app { display: none; } }
 </style>
 </head>
 <body>
@@ -21,10 +20,10 @@
 <div class="printonly" id="print"></div>
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
-<script src="shared.js?v=1.4"></script>
+<script src="shared.js?v=1.5"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const E = CB.esc, $ = s => document.querySelector(s);
 let D = null;            // { payload, logs, weighins, draft }
 let view = { v: 'workouts' };

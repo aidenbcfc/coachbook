@@ -1,6 +1,21 @@
 /* Coach Book — helpers shared by the coach app (index.html) and the client page (client.html) */
 const CB = {
-  VERSION: '1.4',
+  VERSION: '1.5',
+  // Health screening questions (based on the standard PAR-Q). Any "yes" = advise GP clearance before training.
+  PARQ: [
+    'Has a doctor ever told you that you have a heart condition or high blood pressure?',
+    'Do you get chest pain at rest, in daily life, or when you exercise?',
+    'In the last 12 months, have you lost your balance from dizziness, or passed out?',
+    'Have you been diagnosed with any other long-term medical condition?',
+    'Do you take prescribed medication for a long-term condition?',
+    'In the last 12 months, have you had a bone, joint or muscle problem that more exercise could make worse?',
+    'Has a doctor ever said you should only exercise under medical supervision?'
+  ],
+  CONDS: [['back', 'Lower back pain'], ['knee', 'Knee pain / injury'], ['shoulder', 'Shoulder pain / injury'], ['wrist', 'Wrist / elbow pain'], ['hip', 'Hip pain'],
+    ['bp', 'High blood pressure'], ['diabetes', 'Diabetes'], ['asthma', 'Asthma'], ['heart', 'Heart condition, chest pain or fainting'],
+    ['pregnant', 'Pregnant or given birth in the last 12 months'], ['surgery', 'Surgery or major injury in the last 6 months'], ['meds', 'Medication that affects exercise']],
+  GOAL_LABELS: [['muscle', 'Build muscle'], ['glutes', 'Grow glutes'], ['fatloss', 'Lose weight / fat'], ['strength', 'Get stronger'], ['general', 'Get fitter & healthier']],
+  JOBS: ['Desk-based', 'On my feet', 'Physical / manual'],
   esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },

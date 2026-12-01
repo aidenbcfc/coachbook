@@ -27,6 +27,12 @@ Nothing is uploaded anywhere.
 - **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. Once a session is logged, the programme is locked for the rest of that day. Finished days lock from the next day (you can unlock one to fix a mistake). "Edit programme" changes exercises; switching programme keeps the old one in the dropdown.
 - **Send to client**: sends a WhatsApp link with their programme.
 
+### Consultations (Consults tab)
+1. **+ New**: add a lead (e.g. from the Snap gym floor) or pick an existing client for a review.
+2. **Send pre-consult form**: they get a WhatsApp link to fill in goals, lifestyle and the health questions, then send it back. Tap their link and the answers drop into the consultation (marked "from form").
+3. Go through the 5 steps together: Goals → Lifestyle → Health (questions, conditions, signature) → Measurements & photos → Plan & sign-up.
+4. Finish with an outcome: **Signed up** creates the client with their programme, package, payment, starting weigh-in and photos. **Thinking about it** sets a follow-up that shows on Home. **Print / PDF** saves a signed copy for your records.
+
 ### What the client does
 1. Opens the link (no app or login needed). After that it works without signal.
 2. Logs each workout and ticks off sets, and can add weigh-ins.

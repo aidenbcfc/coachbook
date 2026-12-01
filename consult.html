@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css?v=1.5">
+<title>Before your consultation</title>
+</head>
+<body>
+<header class="top" id="top"><span class="dot"></span><h1>Before your consultation</h1></header>
+<main id="app"><p class="muted">Loading…</p></main>
+<div class="fab-bar" id="fab"></div>
+<script src="shared.js?v=1.5"></script>
+<script>
+'use strict';
+const APP_VERSION = '1.5';
+const E = CB.esc, $ = s => document.querySelector(s);
+let P = null, F = null, key = '';
+function save() { try { localStorage.setItem(key, JSON.stringify(F)); } catch (e) {} }
+function toast(m) { document.querySelectorAll('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+function chips(k, items, multi) {
+  const cur = F[k];
+  return `<div class="btns" style="margin:4px 0 12px">${items.map(([v, l]) => { const on = multi ? (cur || []).includes(v) : cur === v;
+    return `<button type="button" class="btn sm ${on ? '' : 'ghost'}" data-a="chip" data-k="${k}" data-v="${E(v)}" data-m="${multi ? 1 : 0}">${E(l)}</button>`; }).join('')}</div>`;
+}
+function yn(i) {
+  const v = F.parq[i];
+  return `<div class="card" style="padding:12px"><p style="margin:0 0 8px;font-weight:650">${E(CB.PARQ[i])}</p>
+    <div class="btns" style="margin:0"><button type="button" class="btn sm ${v === true ? '' : 'ghost'}" data-a="parq" data-i="${i}" data-v="1">Yes</button>
+    <button type="button" class="btn sm ${v === false ? '' : 'ghost'}" data-a="parq" data-i="${i}" data-v="0">No</button></div></div>`;
+}
+function render() {
+  document.documentElement.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(P.coach.accent) ? P.coach.accent : '#1f4dff');
+  $('#top').innerHTML = `<span class="dot"></span><h1>${E(P.coach.business || 'Consultation')}</h1><span class="ver">v${APP_VERSION}</span>`;
+  if (F.sentAt) {
+    $('#app').innerHTML = `<div class="card empty"><div class="big">Thanks ${E((F.name.split(' ')[0] || ''))} 🙌</div><p>Your answers have gone to ${E(P.coach.name)}. You'll go through them together at your consultation.</p>
+      <button class="btn ghost" data-a="edit">Change my answers</button></div>`;
+    $('#fab').innerHTML = ''; return;
+  }
+  const yes = F.parq.some(v => v === true);
+  $('#app').innerHTML = `<h2>Hi ${E((F.name || P.name || '').split(' ')[0])} 👋</h2>
+    <p class="small muted" style="margin-top:-6px">${E(P.coach.name)} will go through this with you at your consultation. It takes about 5 minutes. Your answers stay on your phone until you tap send.</p>
+    <div class="card"><h3>About you</h3>
+      <label>Full name<input data-f="name" value="${E(F.name)}"></label>
+      <div class="grid2"><label style="margin:0">Phone<input type="tel" data-f="phone" value="${E(F.phone)}"></label><label style="margin:0">Email<input type="email" data-f="email" value="${E(F.email)}"></label></div></div>
+    <div class="card"><h3>Your goals</h3><p class="small muted" style="margin:0">Tap all that apply. Tap your most important one first.</p>
+      ${chips('goals', CB.GOAL_LABELS, true)}
+      <label>In your own words, what do you want to achieve?<textarea data-f="goalText">${E(F.goalText)}</textarea></label>
+      <label>Why now? What's made you want to start?<textarea data-f="whyNow">${E(F.whyNow)}</textarea></label>
+      <label style="margin:0">What's stopped you before?<textarea data-f="barriers">${E(F.barriers)}</textarea></label></div>
+    <div class="card"><h3>Training & lifestyle</h3>
+      <span class="small muted" style="font-weight:750">Gym experience</span>${chips('level', [['Beginner', 'New / under 6 months'], ['Intermediate', '6 months – 2 years'], ['Advanced', '2+ years']], false)}
+      <label>What training or sport do you do now, or have done before?<textarea data-f="history">${E(F.history)}</textarea></label>
+      <span class="small muted" style="font-weight:750">Your job is mostly</span>${chips('job', CB.JOBS.map(j => [j, j]), false)}
+      <div class="grid2"><label>Sleep (hours a night)<input inputmode="decimal" data-f="sleep" value="${E(F.sleep)}"></label><label>Stress (1 low – 10 high)<input inputmode="numeric" data-f="stress" value="${E(F.stress)}"></label></div>
+      <label>What does a normal day of eating look like?<textarea data-f="diet">${E(F.diet)}</textarea></label>
+      <label>Alcohol (roughly per week)<input data-f="alcohol" value="${E(F.alcohol)}" placeholder="e.g. 6 pints at the weekend"></label>
+      <span class="small muted" style="font-weight:750">Days a week you could train</span>${chips('daysPerWeek', [1, 2, 3, 4, 5, 6].map(n => [n, n]), false)}
+      <label style="margin:0">Best times for you<input data-f="times" value="${E(F.times)}" placeholder="e.g. weekday evenings after 6"></label></div>
+    <h3 style="margin-top:18px">Health check</h3><p class="small muted" style="margin-top:0">Please answer honestly. A "yes" doesn't stop you training, it just means checking with your GP first.</p>
+    ${CB.PARQ.map((_, i) => yn(i)).join('')}
+    <div class="card"><h3>Do any of these apply?</h3>${chips('conditions', CB.CONDS, true)}
+      <label style="margin:0">Injuries, operations, medication or anything else ${E(P.coach.name)} should know<textarea data-f="healthDetails">${E(F.healthDetails)}</textarea></label></div>
+    ${yes ? `<div class="card small" style="background:#fff4f4;border-color:#f3c9c9">You answered yes to a health question. ${E(P.coach.name)} will talk this through with you, and may ask you to check with your GP before starting.</div>` : ''}
+    <p class="small muted">Sent over WhatsApp to ${E(P.coach.name)} only.</p>`;
+  $('#fab').innerHTML = `<button class="btn wa" data-a="send">Send to ${E(P.coach.name)}</button>`;
+}
+const A = {};
+A.chip = d => { const k = d.k, v = /^\d+$/.test(d.v) ? +d.v : d.v; if (d.m === '1') { F[k] = F[k] || []; const i = F[k].indexOf(v); i >= 0 ? F[k].splice(i, 1) : F[k].push(v); } else F[k] = F[k] === v ? '' : v; save(); render(); };
+A.parq = d => { F.parq[+d.i] = d.v === '1'; save(); render(); };
+A.edit = () => { F.sentAt = 0; save(); render(); };
+A.send = async () => {
+  if (!F.name.trim()) return toast('Add your name');
+  const missing = F.parq.findIndex(v => v === null);
+  if (missing >= 0) return toast(`Answer health question ${missing + 1}`);
+  const ans = { ...F }; delete ans.sentAt;
+  const url = P.coach.app + '#import=' + await CB.pack({ t: 'pre', v: 1, kid: P.kid, answers: ans });
+  const link = CB.waLink(P.coach.phone, `${F.name}'s pre-consultation form ✅\n${url}`);
+  if (!window.open(link, '_blank')) location.href = link;
+  setTimeout(() => { if (confirm('Did the WhatsApp message send?')) { F.sentAt = Date.now(); save(); render(); } }, 1200);
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return; e.preventDefault(); A[el.dataset.a](el.dataset); });
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.f; if (!k || !F) return; F[k] = e.target.value; save(); });
+(async () => {
+  const m = location.hash.match(/#f=([A-Za-z0-9_-]+)/);
+  if (m) { try { P = await CB.unpack(m[1]); localStorage.setItem('cbpre_last', JSON.stringify(P)); } catch (e) { P = null; } history.replaceState(null, '', location.pathname); }
+  else { try { P = JSON.parse(localStorage.getItem('cbpre_last') || 'null'); } catch (e) {} }
+  if (!P || P.t !== 'preform') { $('#app').innerHTML = '<div class="card">This link looks incomplete. Ask your coach to send it again.</div>'; return; }
+  key = 'cbpre_' + P.kid;
+  try { F = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+  F = Object.assign({ name: P.name || '', phone: P.phone || '', email: '', goals: [], goalText: '', whyNow: '', barriers: '', level: '', history: '', job: '', sleep: '', stress: '', diet: '', alcohol: '', daysPerWeek: '', times: '',
+    parq: CB.PARQ.map(() => null), conditions: [], healthDetails: '', sentAt: 0 }, F || {});
+  render();
+})();
+</script>
+</body>
+</html>
