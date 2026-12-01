@@ -46,6 +46,15 @@ function lastFor(name) {
   return c ? { date: c[2], sets: [{ w: c[0], r: c[1] }], coach: true } : null;
 }
 
+function progShape() { return { days: prog().days.map(d => ({ id: d.id, exercises: d.ex.map(ex) })) }; }
+function workMap() {
+  const own = CB.workMap(progShape(), D.logs), pw = P().work || {}, out = {};
+  for (const k of Object.keys(own)) {
+    const o = own[k], c = pw[k] ? { kg: pw[k][0], change: pw[k][1], reason: pw[k][2], date: pw[k][3] || '' } : null;
+    out[k] = c && (!o.date || (c.date && c.date > o.date)) ? c : o;
+  }
+  return out;
+}
 function go(v) { view = v; history.pushState(v, ''); render(); scrollTo(0, 0); }
 window.addEventListener('popstate', e => { view = e.state || { v: 'workouts' }; render(); });
 
@@ -76,6 +85,7 @@ function renderEmpty() {
 const V = {};
 V.workouts = () => {
   const p = prog();
+  const wk = workMap();
   const lastDone = id => { const l = D.logs.filter(x => x.dayId === id).sort((a, b) => b.date.localeCompare(a.date))[0]; return l ? l.date : null; };
   return {
     title: coach().business || 'My programme',
@@ -85,7 +95,7 @@ V.workouts = () => {
         ${p.notes ? `<p style="white-space:pre-wrap;margin:10px 0 0">${E(p.notes)}</p>` : ''}</div>
       ${p.days.map(d => { const ld = lastDone(d.id); return `<div class="card tap" data-a="openDay" data-id="${E(d.id)}">
         <div class="between"><h3 style="margin:0">${E(d.name)}</h3><span class="btn sm">Start ›</span></div>
-        <div class="small muted" style="margin-top:6px">${d.ex.map(x => E(x[0])).join(' · ')}</div>
+        <div class="small muted" style="margin-top:6px">${d.ex.map(x => { const w = wk[d.id + '|' + CB.norm(x[0])]; return E(x[0]) + (w && w.kg !== '' && w.kg != null ? ` <b style="color:var(--ink)">${E(w.kg)}kg</b>` : ''); }).join(' · ')}</div>
         <div class="small" style="margin-top:6px">${ld ? `Last done ${E(CB.fmtDate(ld))}` : '<span class="muted">Not done yet</span>'}</div></div>`; }).join('')}
       <div class="btns no-print"><button class="btn ghost sm" data-a="print">Print / save PDF</button></div>`
   };
@@ -94,33 +104,18 @@ V.workouts = () => {
 V.log = () => {
   const p = prog(), d = p.days.find(x => x.id === view.day);
   if (!d) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  const work = workMap();
   if (!D.draft || D.draft.dayId !== d.id) {
     D.draft = { id: CB.uid(), dayId: d.id, title: d.name, date: CB.today(), rpe: '', notes: '',
-      exercises: d.ex.map(ex).map(x => {
-        const last = lastFor(x.name), n = CB.firstInt(x.sets) || 3, r = CB.firstInt(x.reps);
-        const w = last ? Math.max(...last.sets.map(s => CB.num(s.w))) || '' : CB.kgFromLoad(x.load);
-        return { name: x.name, target: [x.sets && x.reps ? `${x.sets} × ${x.reps}` : '', x.load, x.rest ? 'rest ' + x.rest : ''].filter(Boolean).join(' · '),
-          notes: x.notes, last: last ? last.sets.map(s => s.w + '×' + s.r).join(', ') + (last.coach ? ' (with coach)' : '') : '', sets: Array.from({ length: n }, () => ({ w, r, done: false })) };
-      }) };
+      exercises: d.ex.map(ex).map(x => CB.makeLogEx(x, work[d.id + '|' + CB.norm(x.name)])) };
     save();
   }
   const dr = D.draft;
   return {
     title: d.name, back: true,
-    html: `<p class="small muted" style="margin-top:0">Weights are filled in from last time. Change anything that's different, tick each set as you go.</p>
+    html: `<details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
       <label>Date<input type="date" data-bind="date" value="${E(dr.date)}"></label>
-      ${dr.exercises.map((x, xi) => `<div class="card">
-        <h3 style="margin:0">${E(x.name)}</h3>
-        ${x.target ? `<div class="target" style="margin-bottom:2px"><b>${E(x.target)}</b></div>` : ''}
-        ${x.notes ? `<div class="target">💬 ${E(x.notes)}</div>` : ''}
-        ${x.last ? `<div class="target">Last time: ${E(x.last)}</div>` : ''}
-        <div class="setrow small muted" style="margin:8px 0 2px"><span></span><span style="text-align:center">kg</span><span style="text-align:center">reps</span><span style="text-align:center">✓</span></div>
-        ${x.sets.map((s, si) => `<div class="setrow"><span class="n">Set ${si + 1}</span>
-          <input inputmode="decimal" data-bind="exercises.${xi}.sets.${si}.w" value="${E(s.w)}">
-          <input inputmode="numeric" data-bind="exercises.${xi}.sets.${si}.r" value="${E(s.r)}">
-          <input type="checkbox" style="width:26px;height:26px;margin:auto;accent-color:var(--accent)" data-bind="exercises.${xi}.sets.${si}.done" ${s.done ? 'checked' : ''}></div>`).join('')}
-        <div class="btns" style="margin-bottom:0"><button class="btn soft sm" data-a="setAdd" data-x="${xi}">+ Set</button>${x.sets.length > 1 ? `<button class="btn ghost sm" data-a="setDel" data-x="${xi}">− Set</button>` : ''}</div>
-      </div>`).join('')}
+      ${dr.exercises.map((x, xi) => CB.exCard(x, xi, { work: work[d.id + '|' + CB.norm(x.name)] })).join('')}
       <div class="card"><label>How hard was it? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
         <label style="margin:0">Notes for ${E(coach().name || 'your coach')}<textarea data-bind="notes" placeholder="Anything hurt? Felt strong?">${E(dr.notes)}</textarea></label></div>
       <button class="btn ghost wide" data-a="discard">Discard workout</button>`,
@@ -174,21 +169,30 @@ const A = {};
 A.tab = d => { view = { v: d.v }; history.replaceState(view, ''); render(); scrollTo(0, 0); };
 A.back = () => history.back();
 A.openDay = d => go({ v: 'log', day: d.id });
-A.setAdd = d => { const s = D.draft.exercises[d.x].sets, l = s[s.length - 1] || {}; s.push({ w: l.w || '', r: l.r || '', done: false }); save(); render(); };
+A.setAdd = d => { CB.addSet(D.draft.exercises[d.x]); save(); render(); };
+A.tick = d => { CB.tickSet(D.draft.exercises[d.x], +d.s); save(); render(); };
 A.setDel = d => { D.draft.exercises[d.x].sets.pop(); save(); render(); };
 A.discard = () => { if (confirm('Discard this workout?')) { D.draft = null; save(); history.back(); } };
 A.finish = () => {
   const dr = D.draft;
   const ticked = dr.exercises.some(x => x.sets.some(s => s.done));
-  if (!ticked && !confirm('You haven\'t ticked any sets. Save every set shown as done?')) return;
-  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target,
-    sets: x.sets.filter(s => (ticked ? s.done : true) && CB.num(s.r) > 0).map(s => ({ w: CB.num(s.w) || '', r: CB.num(s.r) })) })).filter(x => x.sets.length);
-  if (!exs.length) return toast('Nothing to save yet. Enter your reps first.');
+  if (!ticked && !confirm('You haven\'t ticked any sets. Save the sets you entered reps for?')) return;
+  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target, spec: x.spec, unit: x.unit, sets: CB.keepSets(x) })).filter(x => x.sets.length);
+  if (!exs.length) return toast('Nothing to save yet. Tick your sets first.');
   const log = { id: dr.id, dayId: dr.dayId, title: dr.title, date: dr.date || CB.today(), rpe: CB.num(dr.rpe) || '', notes: String(dr.notes || '').trim(), exercises: exs, sent: false, created: Date.now() };
   D.logs.push(log); D.draft = null; save();
   const prs = CB.prs(D.logs).events.filter(e => e.sid === log.id);
   toast(prs.length ? `🏆 New PR${prs.length > 1 ? 's' : ''}: ${prs.map(e => e.name).join(', ')}` : 'Workout saved 💪');
   view = { v: 'history' }; history.replaceState(view, ''); render(); scrollTo(0, 0);
+  const work = workMap();
+  const rows = exs.map(x => { const w = work[log.dayId + '|' + CB.norm(x.name)]; return w && w.kg !== '' && w.kg != null ?
+    `<div class="list-item"><div class="grow"><b>${E(x.name)}</b><div class="small muted">${E(w.reason)}</div></div><b>${E(w.kg)}kg</b>${CB.changeTag(w)}</div>` : ''; }).join('');
+  if (rows) {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet"><h3>Next time on ${E(log.title)}</h3><p class="small muted" style="margin-top:0">Your weights update automatically based on today.</p>${rows}<button class="btn wide" style="margin-top:12px">Got it</button></div>`;
+    bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('button')) bg.remove(); });
+    document.body.appendChild(bg);
+  }
 };
 A.delLog = d => { if (confirm('Delete this workout?')) { D.logs = D.logs.filter(l => l.id !== d.id); save(); render(); } };
 A.addWeight = () => {

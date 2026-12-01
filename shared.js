@@ -106,6 +106,135 @@ const CB = {
       <text x="${P}" y="${H - 3}" class="ct">${CB.esc(lo)}${CB.esc(opts.unit || '')}</text>
     </svg>`;
   },
+  /* ---------- auto-progression (same rules as the Jarvis SBD tracker) ---------- */
+  parseReps(s) {
+    s = String(s || '');
+    if (/amrap|failure/i.test(s)) return { kind: 'amrap' };
+    if (/\d\s*(s|sec|secs|min|mins|m)\b/i.test(s) && !/each/i.test(s)) return { kind: 'time' };
+    const m = s.match(/(\d+)\s*[-–]\s*(\d+)/);
+    if (m) return { kind: 'range', lo: +m[1], hi: +m[2] };
+    const n = CB.firstInt(s);
+    return n ? { kind: 'range', lo: n, hi: n } : { kind: 'none' };
+  },
+  // Effort target from text like "RIR 2", "RIR 1-2", "RPE 7-8". Works on the RPE scale inside (RPE = 10 - RIR).
+  parseEffort(s) {
+    s = String(s || '');
+    let m = s.match(/rir\s*(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?/i);
+    if (m) { const a = +m[1], b = m[2] ? +m[2] : a; return { has: true, unit: 'RIR', lo: Math.min(a, b), hi: Math.max(a, b), rpeLo: 10 - Math.max(a, b), rpeHi: 10 - Math.min(a, b) }; }
+    m = s.match(/rpe\s*(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?/i);
+    if (m) { const a = +m[1], b = m[2] ? +m[2] : a; return { has: true, unit: 'RPE', lo: Math.min(a, b), hi: Math.max(a, b), rpeLo: Math.min(a, b), rpeHi: Math.max(a, b) }; }
+    if (/failure/i.test(s)) return { has: true, unit: 'RIR', lo: 0, hi: 0, rpeLo: 10, rpeHi: 10 };
+    return { has: false, unit: 'RIR' };
+  },
+  effortLabel(F) { return F.has ? `${F.unit} ${F.lo === F.hi ? F.lo : F.lo + '-' + F.hi}` : ''; },
+  toRPE(v, unit) { const n = parseFloat(v); if (!isFinite(n)) return null; return unit === 'RPE' ? n : 10 - n; },
+  increment(name) {
+    const n = CB.norm(name);
+    if (/dumbbell|\bdb\b|kettlebell|goblet|bulgarian|split squat|lunge|step-up|lateral raise|hammer curl|bicep curl|rear delt|farmer/.test(n)) return 2;
+    if (/squat|deadlift|leg press|hip thrust|romanian|rdl|trap bar|sled|glute bridge|hack|shrug/.test(n)) return 5;
+    return 2.5;
+  },
+  roundKg(v, step) { const s = step === 2 ? 1 : 2.5; return Math.max(0, Math.round(v / s) * s); },
+  // Decide next session's weight from one logged exercise and its targets
+  nextWeight(ex, spec) {
+    const R = CB.parseReps(spec.reps), F = CB.parseEffort(spec.eff), unit = ex.unit || F.unit;
+    let sets = (ex.sets || []).filter(s => s.done);
+    if (!sets.length) sets = (ex.sets || []).filter(s => CB.num(s.r) > 0);
+    sets = sets.filter(s => CB.num(s.r) > 0 || s.done);
+    if (!sets.length) return null;
+    const w = Math.max(...sets.map(s => CB.num(s.w)));
+    if (!(w > 0)) return /push-up|pull-up|chin-up|dips|plank|leg raise|bridge|crunch|walk|bike|row(ing)? machine|treadmill/i.test(ex.name) ? { kg: '', change: 0, reason: 'Bodyweight: add reps or a harder variation' } : null;
+    if (R.kind !== 'range') return { kg: w, change: 0, reason: 'Same weight' };
+    const assisted = /assist/i.test(ex.name), inc = CB.increment(ex.name) * (assisted ? -1 : 1);
+    const missed = sets.some(s => CB.num(s.r) < R.lo);
+    const rpes = sets.map(s => CB.toRPE(s.e, unit)).filter(v => v !== null);
+    const maxR = rpes.length ? Math.max(...rpes) : null;
+    const down = () => { const st = Math.abs(inc) === 2 ? 1 : 2.5; let v = CB.roundKg(assisted ? w * 1.05 : w * 0.95, Math.abs(inc)); if (v === w) v = assisted ? w + st : Math.max(0, w - st); return v; };
+    let kg = w, reason;
+    if (missed) { kg = down(); reason = `Missed reps (below ${R.lo}), down 5%`; }
+    else if (F.has && maxR !== null && maxR >= F.rpeHi + 1.5) { kg = down(); reason = 'Felt much harder than planned, down 5%'; }
+    else if (sets.every(s => CB.num(s.r) >= R.hi) && (!F.has || maxR === null || maxR <= F.rpeHi)) {
+      const easy = F.has && maxR !== null && maxR <= F.rpeLo - 1.5;
+      kg = CB.roundKg(w + inc * (easy ? 2 : 1), Math.abs(inc));
+      reason = easy ? 'Hit every rep and it felt easy, double jump' : `Hit ${R.hi} reps on every set`;
+    }
+    else if (sets.every(s => CB.num(s.r) >= R.hi)) reason = 'Reps hit but effort above target, same weight';
+    else reason = `Same weight, aim for ${R.hi} reps on every set`;
+    return { kg, change: Math.round((kg - w) * 10) / 10, reason };
+  },
+  // Working weights for every exercise in a programme. prog: {days:[{id, exercises:[{name,reps,load}]}]}
+  workMap(prog, sessions) {
+    const out = {};
+    const sorted = [...(sessions || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+    (prog.days || []).forEach(d => (d.exercises || []).forEach(x => {
+      const k = CB.norm(x.name); if (!k) return;
+      const key = d.id + '|' + k;
+      const find = s => (s.exercises || []).find(e => CB.norm(e.name) === k && (e.sets || []).some(st => st.done || CB.num(st.r) > 0));
+      let s = sorted.find(s => s.dayId === d.id && find(s)) || sorted.find(find);
+      if (s) {
+        const e = find(s), r = CB.nextWeight(e, e.spec || { reps: x.reps, eff: x.load });
+        if (r) { out[key] = { ...r, date: s.date, last: e.sets.filter(st => st.done || CB.num(st.r) > 0).map(st => `${st.w || 'BW'}×${st.r}`).join(', ') }; return; }
+      }
+      const start = CB.kgFromLoad(x.load);
+      out[key] = { kg: start, change: 0, reason: start ? 'Starting weight' : 'First session: pick a weight that matches the target effort', date: '' };
+    }));
+    return out;
+  },
+  // Build a logging exercise from a programme exercise + its working weight
+  makeLogEx(x, w) {
+    const F = CB.parseEffort(x.load), R = CB.parseReps(x.reps);
+    const n = CB.firstInt(x.sets) || 3;
+    const kg = w && w.kg !== '' && w.kg != null ? w.kg : '';
+    return { name: x.name, spec: { reps: x.reps, eff: x.load }, unit: F.unit, notes: x.notes || '',
+      target: [x.sets && x.reps ? `${x.sets} × ${x.reps}` : '', CB.effortLabel(F) || (CB.kgFromLoad(x.load) ? '' : x.load), x.rest ? 'rest ' + x.rest : ''].filter(Boolean).join(' · '),
+      sets: Array.from({ length: n }, () => ({ w: kg, r: '', e: '', done: false })) };
+  },
+  // One exercise card in the logger: Set | kg | Reps | RIR | tick  (same layout as the Jarvis tracker)
+  exCard(x, xi, o = {}) {
+    const E = CB.esc, spec = x.spec || {};
+    const F = CB.parseEffort(spec.eff), R = CB.parseReps(spec.reps), unit = x.unit || F.unit;
+    const repPh = R.kind === 'range' ? (R.lo === R.hi ? R.lo : R.lo + '-' + R.hi) : (spec.reps || '');
+    const effPh = F.has ? (F.lo === F.hi ? F.lo : F.lo + '-' + F.hi) : '';
+    const w = o.work;
+    const ww = w && w.kg !== '' && w.kg != null
+      ? `<div class="workw"><span class="small muted" style="font-weight:800">Working weight</span><span class="kg">${E(w.kg)}kg</span>${CB.changeTag(w)}<div class="why">${E(w.reason)}${w.last ? ` · last time ${E(w.last)}` : ''}</div></div>`
+      : (w && w.reason ? `<div class="workw"><div class="why">${E(w.reason)}${w.last ? ` · last time ${E(w.last)}` : ''}</div></div>` : '');
+    return `<div class="card">
+      <div class="row">${o.editName ? `<input class="grow" style="margin:0;font-weight:800" list="exlist" data-bind="exercises.${xi}.name" value="${E(x.name)}" placeholder="Exercise">` : `<h3 class="grow" style="margin:0">${E(x.name)}</h3>`}
+        ${o.canDelete ? `<button class="icon x" data-a="sexDel" data-x="${xi}" aria-label="Remove exercise">✕</button>` : ''}</div>
+      ${x.target ? `<div class="target" style="margin:4px 0 0"><b style="color:var(--ink)">${E(x.target)}</b></div>` : ''}
+      ${x.notes ? `<div class="target" style="margin:2px 0 0">💬 ${E(x.notes)}</div>` : ''}
+      ${ww}
+      <div class="sets5 hd" style="margin-top:8px"><span>Set</span><span>kg</span><span>Reps</span><span>${E(unit)}</span><span>Done</span></div>
+      ${(x.sets || []).map((s, si) => `<div class="sets5 ${s.done ? 'done' : ''}"><span class="n">${si + 1}</span>
+        <input inputmode="decimal" data-bind="exercises.${xi}.sets.${si}.w" value="${E(s.w)}" placeholder="kg">
+        <input inputmode="numeric" data-bind="exercises.${xi}.sets.${si}.r" value="${E(s.r)}" placeholder="${E(repPh)}">
+        <input inputmode="decimal" data-bind="exercises.${xi}.sets.${si}.e" value="${E(s.e == null ? '' : s.e)}" placeholder="${E(effPh)}">
+        <button class="tick" data-a="tick" data-x="${xi}" data-s="${si}" aria-label="Mark set ${si + 1} done">✓</button></div>`).join('')}
+      <div class="btns" style="margin-bottom:0"><button class="btn soft sm" data-a="setAdd" data-x="${xi}">+ Set</button>${(x.sets || []).length > 1 ? `<button class="btn ghost sm" data-a="setDel" data-x="${xi}">− Set</button>` : ''}</div>
+    </div>`;
+  },
+  // Tick a set. Blank reps/effort are filled with the target so a tick means "done as planned".
+  tickSet(x, si) {
+    const s = x.sets[si], spec = x.spec || {};
+    s.done = !s.done;
+    if (s.done) {
+      const R = CB.parseReps(spec.reps), F = CB.parseEffort(spec.eff);
+      if (!(CB.num(s.r) > 0) && R.kind === 'range') s.r = R.lo;
+      if ((s.e === '' || s.e == null) && F.has) s.e = F.unit === 'RIR' ? F.hi : F.lo;
+    }
+  },
+  addSet(x) { const l = x.sets[x.sets.length - 1] || {}; x.sets.push({ w: l.w || '', r: '', e: '', done: false }); },
+  keepSets(x) { return (x.sets || []).filter(s => s.done || CB.num(s.r) > 0).map(s => ({ w: CB.num(s.w) || '', r: CB.num(s.r) || '', e: s.e === '' || s.e == null ? '' : CB.num(s.e), done: !!s.done })); },
+  howItWorks: 'Tick each set when it\'s done. A tick fills in the target reps and effort, so change them if it went differently. After the session, weights update for next time: hit the top of the rep range on every set at or under the target effort → weight goes up (2.5kg most lifts, 5kg big leg lifts, 2kg dumbbells, double if it felt very easy). Miss reps or go well over the target effort → down 5%. Otherwise keep the weight and aim for more reps.',
+
+  changeTag(w) {
+    if (!w || w.kg === '' || w.kg == null) return '';
+    if (w.change > 0) return `<span class="pill good">▲ +${w.change}kg</span>`;
+    if (w.change < 0) return `<span class="pill bad">▼ ${w.change}kg</span>`;
+    return w.date ? '<span class="pill">= same</span>' : '';
+  },
+
   // PR events across a list of sessions [{id,date,exercises:[{name,sets:[{w,r}]}]}]
   prs(sessions) {
     const best = {}, events = [];

@@ -294,7 +294,7 @@ function sessionRow(c, s) {
 }
 
 /* programme editor, used for a client's programme and for templates */
-function progEditorHtml(p) {
+function progEditorHtml(p, work) {
   return `
   <div class="card">
     <label>Programme name<input data-bind="name" value="${E(p.name)}" placeholder="e.g. Strength block 1"></label>
@@ -311,10 +311,11 @@ function progEditorHtml(p) {
       <div class="grid4">
         <label>Sets<input inputmode="numeric" data-bind="days.${di}.exercises.${xi}.sets" value="${E(x.sets)}" placeholder="3"></label>
         <label>Reps<input data-bind="days.${di}.exercises.${xi}.reps" value="${E(x.reps)}" placeholder="8-10"></label>
-        <label>Load<input data-bind="days.${di}.exercises.${xi}.load" value="${E(x.load)}" placeholder="60kg"></label>
+        <label>Effort / kg<input data-bind="days.${di}.exercises.${xi}.load" value="${E(x.load)}" placeholder="RIR 2"></label>
         <label>Rest<input data-bind="days.${di}.exercises.${xi}.rest" value="${E(x.rest)}" placeholder="90s"></label>
       </div>
       <input style="margin:-4px 0 0;font-size:14px" data-bind="days.${di}.exercises.${xi}.notes" value="${E(x.notes)}" placeholder="Coaching cue (optional)">
+      ${work && work[d.id + '|' + CB.norm(x.name)] && work[d.id + '|' + CB.norm(x.name)].kg !== '' ? (w => `<div class="small" style="margin-top:6px">Working weight <b>${E(w.kg)}kg</b> ${CB.changeTag(w)} <span class="muted">${E(w.reason)}</span></div>`)(work[d.id + '|' + CB.norm(x.name)]) : ''}
     </div>`).join('')}
     <button class="btn soft sm" style="margin-top:12px" data-a="exAdd" data-d="${di}">+ Exercise</button>
   </div>`).join('')}
@@ -323,7 +324,7 @@ function progEditorHtml(p) {
 function blankProg(name) {
   return { id: CB.uid(), name: name || '', weeks: '', start: CB.today(), notes: '', days: [{ id: CB.uid(), name: 'Day A', exercises: [blankEx()] }] };
 }
-function blankEx() { return { id: CB.uid(), name: '', sets: '3', reps: '8', load: '', rest: '', notes: '' }; }
+function blankEx() { return { id: CB.uid(), name: '', sets: '3', reps: '8-10', load: 'RIR 2', rest: '90s', notes: '' }; }
 function libToProg(L) {
   return { id: CB.uid(), name: L.name, weeks: L.weeks, start: '', notes: L.notes, libId: L.id,
     days: L.plan.map(([name, exs]) => ({ id: CB.uid(), name, exercises: exs.map(x => ({ id: CB.uid(), name: x[0], sets: x[1], reps: x[2], load: x[3] || '', rest: x[4] || '', notes: x[5] || '' })) })) };
@@ -351,7 +352,7 @@ SUB.programme = c => {
       <button class="btn ghost sm" data-a="progFromTemplate">Replace from template</button>
       <button class="btn danger sm" data-a="progClear">Remove</button></div>
       ${c.programme.sentAt && (c.programme.updatedTs || 0) > (c.programme.sentTs || 0) ? `<div class="card small" style="border-color:#ffd8a8;background:#fff8ef">You've edited this since you last sent it. Send it again so ${E(first(c.name))} gets the changes.</div>` : ''}
-      ${progEditorHtml(prog)}`
+      ${progEditorHtml(prog, CB.workMap(prog, c.sessions))}`
   };
 };
 
@@ -428,6 +429,9 @@ V.session = () => {
   const d = draft;
   const isNew = !c.sessions.some(s => s.id === d.id);
   const p = pkg(c);
+  const others = c.sessions.filter(s => s.id !== d.id);
+  const work = c.programme ? CB.workMap(c.programme, others) : {};
+  const workAny = name => { const k = '|' + CB.norm(name); const key = Object.keys(work).find(x => x.endsWith(k)); return key ? work[key] : null; };
   bind = { obj: d, after: () => { try { localStorage.setItem('cb_draft', JSON.stringify(d)); } catch (e) {} } };
   bind.after();
   return {
@@ -437,19 +441,8 @@ V.session = () => {
         ${d.source === 'client' ? `<p class="small muted" style="margin:0">Logged by ${E(first(c.name))} on their own. Doesn't use a package session.</p>` :
         `<label class="check" style="margin:0"><input type="checkbox" data-bind="counts" ${d.counts ? 'checked' : ''}> PT session (uses 1 from their package${p.bought ? ` · ${p.left} left` : ''})</label>`}
       </div>
-      ${d.exercises.map((x, xi) => {
-        const last = lastSets(c, x.name, d.date);
-        return `<div class="card">
-        <div class="row"><input class="grow" style="margin:0;font-weight:800" list="exlist" data-bind="exercises.${xi}.name" value="${E(x.name)}" placeholder="Exercise"><button class="icon x" data-a="sexDel" data-x="${xi}">✕</button></div>
-        ${x.target ? `<div class="target">Target: ${E(x.target)}</div>` : '<div style="height:8px"></div>'}
-        ${last && last.date !== d.date ? `<div class="target">Last (${E(CB.fmtDate(last.date))}): ${last.sets.map(s => E(s.w) + '×' + E(s.r)).join(', ')}</div>` : ''}
-        <div class="setrow small muted" style="margin-bottom:2px"><span></span><span style="text-align:center">kg</span><span style="text-align:center">reps</span><span></span></div>
-        ${x.sets.map((st, si) => `<div class="setrow"><span class="n">Set ${si + 1}</span>
-          <input inputmode="decimal" data-bind="exercises.${xi}.sets.${si}.w" value="${E(st.w)}">
-          <input inputmode="numeric" data-bind="exercises.${xi}.sets.${si}.r" value="${E(st.r)}">
-          <button class="icon x" data-a="setDel" data-x="${xi}" data-s="${si}">✕</button></div>`).join('')}
-        <button class="btn soft sm" data-a="setAdd" data-x="${xi}">+ Set</button>
-      </div>`; }).join('')}
+      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
+      ${d.exercises.map((x, xi) => CB.exCard(x, xi, { work: x.spec ? work[(d.dayId || '') + '|' + CB.norm(x.name)] || workAny(x.name) : null, editName: !x.spec, canDelete: true })).join('')}
       <button class="btn ghost wide" data-a="sexAdd">+ Exercise</button>
       <div class="card" style="margin-top:12px"><div class="grid2"><label>Effort (1-10)<input inputmode="numeric" data-bind="rpe" value="${E(d.rpe || '')}"></label><span></span></div>
         <label style="margin:0">Session notes<textarea data-bind="notes">${E(d.notes || '')}</textarea></label></div>
@@ -514,7 +507,7 @@ V.settings = () => {
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.1 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.2 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -564,7 +557,8 @@ async function programmeLink(c) {
     coach: { name: S.settings.coachName, business: S.settings.business, phone: CB.waPhone(S.settings.phone), accent: S.settings.accent, app: appBase() + 'index.html' },
     prog: { id: p.id, name: p.name, weeks: p.weeks, start: p.start, notes: p.notes,
       days: p.days.map(d => ({ id: d.id, name: d.name, ex: d.exercises.filter(x => x.name.trim()).map(x => [x.name, x.sets, x.reps, x.load, x.rest, x.notes]) })) },
-    last
+    last,
+    work: Object.fromEntries(Object.entries(CB.workMap(p, c.sessions)).filter(([k, w]) => w.kg !== '' && w.kg != null).map(([k, w]) => [k, [w.kg, w.change, w.reason, w.date]]))
   };
   return appBase() + 'client.html#p=' + await CB.pack(payload);
 }
@@ -575,7 +569,8 @@ function cleanSession(s, source) {
     dayId: String(s.dayId || '').slice(0, 40), source, counts: false, seen: false, created: Date.now(),
     rpe: CB.num(s.rpe) || '', notes: String(s.notes || '').slice(0, 1500),
     exercises: arr(s.exercises).slice(0, 40).map(x => ({ name: String(x.name || '').slice(0, 80), target: String(x.target || '').slice(0, 120),
-      sets: arr(x.sets).slice(0, 30).map(st => ({ w: CB.num(st.w) || '', r: CB.num(st.r) || '' })) }))
+      spec: x.spec ? { reps: String(x.spec.reps || '').slice(0, 30), eff: String(x.spec.eff || '').slice(0, 40) } : undefined, unit: x.unit === 'RPE' ? 'RPE' : 'RIR',
+      sets: arr(x.sets).slice(0, 30).map(st => ({ w: CB.num(st.w) || '', r: CB.num(st.r) || '', e: st.e === '' || st.e == null ? '' : CB.num(st.e), done: !!st.done })) }))
   };
 }
 async function importFlow(raw) {
@@ -701,31 +696,41 @@ A.startSession = d => {
 A.newSessionDay = d => { const c = client(d.id); newSession(c, d.day ? c.programme.days.find(x => x.id === d.day) : null); };
 function newSession(c, day) {
   draft = { id: CB.uid(), date: CB.today(), title: day ? day.name : 'Session', dayId: day ? day.id : '', source: 'coach', counts: true, seen: true, created: Date.now(), rpe: '', notes: '',
-    exercises: day ? day.exercises.filter(x => x.name.trim()).map(x => {
-      const last = lastSets(c, x.name);
-      const n = CB.firstInt(x.sets) || 3, reps = CB.firstInt(x.reps);
-      const w = last ? Math.max(...last.sets.map(s => CB.num(s.w))) || '' : CB.kgFromLoad(x.load);
-      return { name: x.name, target: [x.sets && x.reps ? `${x.sets} × ${x.reps}` : '', x.load, x.rest ? 'rest ' + x.rest : ''].filter(Boolean).join(' · '),
-        sets: Array.from({ length: n }, () => ({ w, r: reps })) };
-    }) : [{ name: '', sets: [{ w: '', r: '' }, { w: '', r: '' }, { w: '', r: '' }] }] };
+    exercises: day ? (() => { const work = CB.workMap(c.programme, c.sessions);
+      return day.exercises.filter(x => x.name.trim()).map(x => CB.makeLogEx(x, work[day.id + '|' + CB.norm(x.name)])); })()
+      : [{ name: '', sets: [{ w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }] }] };
   go({ view: 'session', tab: 'clients', id: c.id, sid: draft.id });
 }
 A.openSession = d => { draft = null; go({ view: 'session', tab: 'clients', id: d.id, sid: d.sid }); };
-A.setAdd = d => { const s = draft.exercises[d.x].sets; const l = s[s.length - 1] || { w: '', r: '' }; s.push({ w: l.w, r: l.r }); render(); };
-A.setDel = d => { draft.exercises[d.x].sets.splice(+d.s, 1); render(); };
-A.sexAdd = () => { draft.exercises.push({ name: '', sets: [{ w: '', r: '' }, { w: '', r: '' }, { w: '', r: '' }] }); render(); setTimeout(() => { const i = document.querySelectorAll('[data-bind$=".name"]'); i[i.length - 1]?.focus(); }); };
+A.setAdd = d => { CB.addSet(draft.exercises[d.x]); bind && bind.after(); render(); };
+A.tick = d => { CB.tickSet(draft.exercises[d.x], +d.s); bind && bind.after(); render(); };
+A.setDel = d => { draft.exercises[d.x].sets.pop(); bind && bind.after(); render(); };
+A.sexAdd = () => { draft.exercises.push({ name: '', sets: [{ w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }] }); render(); setTimeout(() => { const i = document.querySelectorAll('[data-bind$=".name"]'); i[i.length - 1]?.focus(); }); };
 A.sexDel = d => { draft.exercises.splice(+d.x, 1); render(); };
+function showNext(c, s) {
+  if (!c.programme) return;
+  const work = CB.workMap(c.programme, c.sessions);
+  const rows = s.exercises.filter(x => x.spec).map(x => {
+    const key = Object.keys(work).find(k => k === (s.dayId || '') + '|' + CB.norm(x.name)) || Object.keys(work).find(k => k.endsWith('|' + CB.norm(x.name)));
+    const w = key && work[key]; if (!w || w.kg === '' || w.kg == null) return '';
+    return `<div class="list-item"><div class="grow"><b>${E(x.name)}</b><div class="small muted">${E(w.reason)}</div></div><b>${E(w.kg)}kg</b>${CB.changeTag(w)}</div>`;
+  }).join('');
+  if (rows) sheet('Next session weights', `<p class="small muted" style="margin-top:0">These load in automatically next time.</p>${rows}`, 'Got it', () => {});
+}
 A.sessionSave = async () => {
   const c = client(route.id);
-  draft.exercises = draft.exercises.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim(), sets: x.sets.filter(s => CB.num(s.w) > 0 || CB.num(s.r) > 0) }));
+  draft.exercises = draft.exercises.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim(), sets: CB.keepSets(x) })).filter(x => x.sets.length);
   if (!draft.exercises.length && !draft.notes) return toast('Add at least one exercise');
   const i = c.sessions.findIndex(s => s.id === draft.id);
   if (i >= 0) c.sessions[i] = draft; else c.sessions.push(draft);
   const prs = CB.prs(c.sessions).events.filter(e => e.sid === draft.id);
   await saveNow(); localStorage.removeItem('cb_draft');
-  const p = pkg(c); draft = null;
+  const p = pkg(c);
+  const saved = c.sessions.find(s => s.id === draft.id) || draft;
+  draft = null;
   toast(prs.length ? `🏆 ${prs.length} PR${prs.length > 1 ? 's' : ''}! ${prs.map(e => e.name).join(', ')}` : `Saved${p.bought ? ` · ${p.left} session${p.left === 1 ? '' : 's'} left` : ''}`);
   route = { view: 'client', tab: 'clients', id: c.id, sub: 'sessions' }; history.replaceState(route, ''); render();
+  showNext(c, saved);
 };
 A.sessionDelete = () => {
   const c = client(route.id); if (!confirm('Delete this session?')) return;
