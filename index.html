@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=1.3">
 <title>Coach Book</title>
 </head>
 <body>
@@ -18,10 +18,11 @@
 <datalist id="exlist"></datalist>
 <input type="file" id="photoIn" accept="image/*" hidden>
 <input type="file" id="restoreIn" accept="application/json,.json" hidden>
-<script src="shared.js"></script>
-<script src="library.js"></script>
+<script src="shared.js?v=1.3"></script>
+<script src="library.js?v=1.3"></script>
 <script>
 'use strict';
+const APP_VERSION = '1.3';
 const E = CB.esc;
 const $ = s => document.querySelector(s);
 const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension'];
@@ -61,7 +62,7 @@ function defaults() {
     settings: { coachName: 'Aid', business: 'Coach Book', phone: '', accent: '#1f4dff' } };
 }
 function fixClient(c) {
-  for (const k of ['sessions', 'weighins', 'photos', 'packages', 'payments']) if (!Array.isArray(c[k])) c[k] = [];
+  for (const k of ['sessions', 'weighins', 'photos', 'packages', 'payments', 'oldProgs']) if (!Array.isArray(c[k])) c[k] = [];
   if (!c.status) c.status = 'active';
   return c;
 }
@@ -144,12 +145,16 @@ function tabsHtml() {
   return [['home', 'Home'], ['clients', 'Clients'], ['programmes', 'Templates'], ['settings', 'Settings']].map(([t, l]) =>
     `<button class="${cur === t ? 'on' : ''}" data-a="tab" data-t="${t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[t]}</svg>${l}</button>`).join('');
 }
+function verTag() {
+  return CB.VERSION === APP_VERSION ? `<span class="ver">v${APP_VERSION}</span>`
+    : `<button class="ver bad" data-a="reload" title="Some files are still updating">v${APP_VERSION} · tap to finish update</button>`;
+}
 function render() {
   bind = null; prog = null;
   const v = V[route.view || route.tab] || V.home;
   const out = v();
   $('#top').innerHTML = (out.back ? `<button class="back" data-a="back" aria-label="Back">‹</button>` : `<span class="dot"></span>`) +
-    `<h1>${E(out.title)}</h1>${out.right || ''}`;
+    `<h1>${E(out.title)}</h1>${out.right || ''}` + verTag();
   $('#app').innerHTML = out.html;
   $('#fab').innerHTML = out.fab || '';
   $('#tabs').innerHTML = tabsHtml();
@@ -169,7 +174,7 @@ V.home = () => {
   S.clients.forEach(c => {
     const n = c.sessions.filter(s => s.source === 'client' && !s.seen).length;
     const w = c.weighins.filter(s => s.source === 'client' && !s.seen).length;
-    if (n || w) cards.push(`<div class="card tap" data-a="openClient" data-id="${c.id}" data-sub="sessions"><div class="row"><span class="pill acc">New</span>
+    if (n || w) cards.push(`<div class="card tap" data-a="openClient" data-id="${c.id}" data-sub="training"><div class="row"><span class="pill acc">New</span>
       <div class="grow"><b>${E(c.name)}</b> logged ${n ? n + ' workout' + (n > 1 ? 's' : '') : ''}${n && w ? ' and ' : ''}${w ? w + ' weigh-in' + (w > 1 ? 's' : '') : ''}</div><span class="muted">›</span></div></div>`);
   });
   active.forEach(c => {
@@ -200,7 +205,7 @@ V.home = () => {
       </div>
       <div class="btns"><button class="btn" data-a="pickClientForSession">+ Log a session</button><button class="btn ghost" data-a="importPaste">Import client log</button></div>
       ${cards.length ? '<h3 style="margin-top:18px">Needs attention</h3>' + cards.join('') : (S.clients.length ? '<div class="card muted">All clear. Nothing needs you right now.</div>' : '')}
-      ${prs.length ? `<h3 style="margin-top:18px">Recent PRs</h3><div class="card">${prs.slice(0, 8).map(e => `<div class="list-item tap" data-a="openClient" data-id="${e.c.id}" data-sub="sessions">
+      ${prs.length ? `<h3 style="margin-top:18px">Recent PRs</h3><div class="card">${prs.slice(0, 8).map(e => `<div class="list-item tap" data-a="openClient" data-id="${e.c.id}" data-sub="training">
         <div class="grow"><b>${E(e.c.name)}</b> · ${E(e.name)}<div class="small"><span class="pr">${E(e.kind)}</span> ${E(e.text)}</div></div><span class="small muted">${E(CB.fmtDate(e.date))}</span></div>`).join('')}</div>` : ''}
       ${!S.clients.length ? `<div class="card empty"><div class="big">Welcome</div><p>Add your first client to get started.</p><button class="btn" data-a="addClient">+ Add client</button></div>` : ''}`
   };
@@ -235,8 +240,8 @@ V.clients = () => {
 V.client = () => {
   const c = client(route.id);
   if (!c) { setTimeout(() => swap({ tab: 'clients' })); return { title: '', html: '' }; }
-  const sub = route.sub || 'overview';
-  const subs = [['overview', 'Overview'], ['programme', 'Programme'], ['sessions', 'Sessions'], ['body', 'Body'], ['money', 'Money'], ['details', 'Details']];
+  const sub = SUB[route.sub] ? route.sub : (route.sub === 'programme' || route.sub === 'sessions' ? 'training' : 'overview');
+  const subs = [['overview', 'Overview'], ['training', 'Training'], ['body', 'Body'], ['money', 'Money'], ['details', 'Details']];
   const out = SUB[sub](c);
   return {
     title: c.name, back: true,
@@ -270,7 +275,7 @@ SUB.overview = c => {
       <div class="card"><div class="lbl">Weight</div><div class="big">${lastW ? lastW.y : '–'}</div><div class="small muted">${lastW ? 'kg · ' + E(CB.fmtDate(lastW.x)) : 'no weigh-ins'}</div></div>
     </div>
     <div class="btns"><button class="btn" data-a="startSession" data-id="${c.id}">+ Log session</button>
-      ${c.programme ? `<button class="btn ghost" data-a="progSend">Send programme</button>` : `<button class="btn ghost" data-a="sub" data-sub="programme">Build programme</button>`}</div>
+      ${c.programme ? `<button class="btn ghost" data-a="progSend">Send programme</button>` : `<button class="btn ghost" data-a="sub" data-sub="training">Choose programme</button>`}</div>
     ${c.goal || c.health ? `<div class="card">${c.goal ? `<div><span class="muted small">Goal</span><div><b>${E(c.goal)}</b></div></div>` : ''}${c.health ? `<div style="margin-top:8px"><span class="muted small">Injuries / health</span><div>${E(c.health)}</div></div>` : ''}</div>` : ''}
     <div class="card"><div class="between"><h3 style="margin:0">Programme</h3>${c.programme ? `<span class="pill ${c.programme.sentAt ? 'good' : 'warn'}">${c.programme.sentAt ? 'Sent ' + E(CB.fmtDate(c.programme.sentAt)) : 'Not sent'}</span>` : ''}</div>
       <p class="small muted" style="margin:6px 0 0">${c.programme ? `<b style="color:var(--ink)">${E(c.programme.name || 'Untitled')}</b> · ${c.programme.days.length} day${c.programme.days.length === 1 ? '' : 's'}${c.programme.weeks ? ' · ' + E(c.programme.weeks) + ' weeks' : ''}` : 'No programme yet.'}</p></div>
@@ -287,7 +292,7 @@ function sessionRow(c, s) {
   const prN = CB.prs(c.sessions).events.filter(e => e.sid === s.id).length;
   const sets = s.exercises.reduce((a, x) => a + x.sets.filter(st => CB.num(st.r) > 0).length, 0);
   return `<div class="list-item tap" data-a="openSession" data-id="${c.id}" data-sid="${s.id}">
-    <div class="grow"><b>${E(s.title || 'Session')}</b> ${s.source === 'client' && !s.seen ? '<span class="pill acc">New</span>' : ''}
+    <div class="grow"><b>${E(s.title || 'Session')}${s.week ? ' · Wk ' + E(s.week) : ''}</b> ${s.source === 'client' && !s.seen ? '<span class="pill acc">New</span>' : ''}
       <div class="small muted">${E(CB.fmtDate(s.date))} · ${s.exercises.length} exercises · ${sets} sets${s.rpe ? ' · effort ' + E(s.rpe) + '/10' : ''}</div></div>
     <div style="text-align:right">${s.source === 'client' ? '<span class="pill">Client log</span>' : s.counts ? '<span class="pill good">PT session</span>' : '<span class="pill">Not counted</span>'}
       ${prN ? `<div class="small pr" style="margin-top:4px">${prN} PR${prN > 1 ? 's' : ''}</div>` : ''}</div></div>`;
@@ -339,33 +344,95 @@ function copyProg(p) {
   return n;
 }
 
-SUB.programme = c => {
-  if (!c.programme) {
-    return { html: `<div class="card empty"><h3>No programme yet</h3><p>Start from scratch or copy one of your templates.</p>
-      <div class="btns" style="justify-content:center"><button class="btn" data-a="progNew">Start blank</button><button class="btn ghost" data-a="progFromTemplate">Use a template</button></div></div>` };
+/* ---------- Training: programme + week + day dropdowns, log right here ---------- */
+function progWeeks(c, p) { return Math.max(CB.firstInt(p.weeks) || 1, ...c.sessions.filter(s => s.progId === p.id).map(s => s.week || 1)); }
+function loggedSlot(c, p, w, dayId) { return c.sessions.find(s => s.progId === p.id && s.week === w && s.dayId === dayId); }
+function defaultSlot(c, p) {
+  const n = progWeeks(c, p);
+  for (let w = 1; w <= n; w++) for (const d of p.days) if (!loggedSlot(c, p, w, d.id)) return { week: w, day: d.id };
+  return { week: n, day: p.days[p.days.length - 1].id };
+}
+function newDraft(c, p, day, wk) {
+  const work = CB.workMap(p, c.sessions);
+  return { id: CB.uid(), slot: p.id + '|' + wk + '|' + day.id, progId: p.id, week: wk, dayId: day.id, date: CB.today(), title: day.name,
+    source: 'coach', counts: true, seen: true, created: Date.now(), rpe: '', notes: '',
+    exercises: day.exercises.filter(x => x.name.trim()).map(x => CB.makeLogEx(x, work[day.id + '|' + CB.norm(x.name)])) };
+}
+function draftDirty() { return draft && draft.exercises.some(x => x.sets.some(s => s.done || CB.num(s.r) > 0)); }
+
+SUB.training = c => {
+  const hist = [...c.sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+  const histHtml = `<details class="card" style="margin-top:12px"><summary style="font-weight:800;cursor:pointer">All sessions (${hist.length})</summary>
+    <div style="margin-top:8px">${hist.length ? hist.map(x => sessionRow(c, x)).join('') : '<p class="small muted">None yet.</p>'}</div>
+    <div class="btns"><button class="btn ghost sm" data-a="blankSession">+ Off-programme session</button><button class="btn ghost sm" data-a="importPaste">Import client log</button></div></details>`;
+  const markSeen = () => { let ch = false; c.sessions.forEach(x => { if (x.source === 'client' && !x.seen) { x.seen = true; ch = true; } }); if (ch) save(); };
+  if (!c.programme || !c.programme.days.length) {
+    return { html: `<div class="card empty"><h3>No programme yet</h3><p>Pick one from the library or your templates, or build one from scratch.</p>
+      <div class="btns" style="justify-content:center"><button class="btn" data-a="progFromTemplate">Choose a programme</button><button class="btn ghost" data-a="progNew">Start blank</button></div></div>${histHtml}`, after: markSeen };
   }
-  prog = c.programme;
-  bind = { obj: prog, after: () => { prog.updatedTs = Date.now(); save(); } };
+  const p = c.programme, nW = progWeeks(c, p);
+  let wk = +route.week || 0, dayId = route.day;
+  if (!wk || wk > nW || !p.days.some(d => d.id === dayId)) { const ds = defaultSlot(c, p); wk = wk && wk <= nW ? wk : ds.week; if (!p.days.some(d => d.id === dayId)) dayId = ds.day; }
+  const day = p.days.find(d => d.id === dayId);
+  const slot = p.id + '|' + wk + '|' + day.id;
+  const existing = loggedSlot(c, p, wk, day.id);
+  if (!draft || draft.slot !== slot) {
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('cb_draft') || 'null'); } catch (e) {}
+    if (existing) draft = { ...clone(existing), slot };
+    else if (saved && saved.slot === slot) draft = saved;
+    else draft = newDraft(c, p, day, wk);
+  }
+  const d = draft, pk = pkg(c);
+  const work = CB.workMap(p, c.sessions.filter(x => x.id !== d.id));
+  bind = { obj: d, after: () => { try { localStorage.setItem('cb_draft', JSON.stringify(d)); } catch (e) {} } };
+  const weekDone = w => p.days.every(x => loggedSlot(c, p, w, x.id));
+  const progs = [p, ...c.oldProgs];
   return {
-    html: `<div class="btns"><button class="btn wa" data-a="progSend">Send to ${E(first(c.name))}</button>
-      <button class="btn ghost sm" data-a="progSaveTemplate">Save as template</button>
-      <button class="btn ghost sm" data-a="progFromTemplate">Replace from template</button>
-      <button class="btn danger sm" data-a="progClear">Remove</button></div>
-      ${c.programme.sentAt && (c.programme.updatedTs || 0) > (c.programme.sentTs || 0) ? `<div class="card small" style="border-color:#ffd8a8;background:#fff8ef">You've edited this since you last sent it. Send it again so ${E(first(c.name))} gets the changes.</div>` : ''}
-      ${progEditorHtml(prog, CB.workMap(prog, c.sessions))}`
+    html: `<div class="card">
+        <label>Programme<select id="selProg">${progs.map((x, i) => `<option value="${E(x.id)}" ${i === 0 ? 'selected' : ''}>${E(x.name || 'Untitled')}${i ? ' (previous)' : ''}</option>`).join('')}<option value="__new">＋ Add a new programme…</option></select></label>
+        <div class="grid2"><label style="margin:0">Week<select id="selWeek">${Array.from({ length: nW }, (_, i) => i + 1).map(w => `<option value="${w}" ${w === wk ? 'selected' : ''}>Week ${w}${weekDone(w) ? ' ✓' : ''}</option>`).join('')}</select></label>
+          <label style="margin:0">Day<select id="selDay">${p.days.map(x => `<option value="${E(x.id)}" ${x.id === day.id ? 'selected' : ''}>${E(x.name)}${loggedSlot(c, p, wk, x.id) ? ' ✓' : ''}</option>`).join('')}</select></label></div>
+        <div class="btns" style="margin-bottom:0"><button class="btn ghost sm" data-a="progEdit">Edit programme</button><button class="btn wa sm" data-a="progSend">Send to ${E(first(c.name))}</button></div>
+        ${p.sentAt && (p.updatedTs || 0) > (p.sentTs || 0) ? `<p class="small" style="margin:8px 0 0;color:var(--warn)">Edited since you last sent it. Send again so ${E(first(c.name))} gets the changes.</p>` : ''}
+      </div>
+      <div class="card">
+        <div class="between"><h3 style="margin:0">${E(day.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">✓ Logged${existing.source === 'client' ? ' by ' + E(first(c.name)) : ''}</span>` : '<span class="pill">Not logged</span>'}</div>
+        <div class="grid2" style="margin-top:10px"><label style="margin:0">Date<input type="date" data-bind="date" value="${E(d.date)}"></label>
+          ${d.source === 'client' ? '<span></span>' : `<label class="check" style="margin:18px 0 0"><input type="checkbox" data-bind="counts" ${d.counts ? 'checked' : ''}> PT session${pk.bought ? ` (${pk.left} left)` : ''}</label>`}</div>
+      </div>
+      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
+      ${d.exercises.map((x, xi) => CB.exCard(x, xi, { work: x.spec ? work[day.id + '|' + CB.norm(x.name)] : null, editName: !x.spec, canDelete: true })).join('')}
+      <button class="btn ghost wide" data-a="sexAdd">+ Exercise</button>
+      <div class="card" style="margin-top:12px"><label style="margin:0">Session notes<textarea data-bind="notes">${E(d.notes || '')}</textarea></label></div>
+      ${existing ? `<button class="btn danger wide" data-a="sessionDelete">Delete this session</button>` : ''}
+      ${histHtml}`,
+    fab: `<button class="btn" data-a="sessionSave">${existing ? 'Update session' : 'Save session'}</button>`,
+    after() {
+      markSeen();
+      const leave = () => !(draftDirty() && !existing) || confirm('You have unsaved sets on this day. Leave without saving?');
+      $('#selWeek').addEventListener('change', e => { if (!leave()) { e.target.value = wk; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: +e.target.value, day: day.id }); });
+      $('#selDay').addEventListener('change', e => { if (!leave()) { e.target.value = day.id; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: wk, day: e.target.value }); });
+      $('#selProg').addEventListener('change', e => {
+        const v = e.target.value; e.target.value = p.id;
+        if (v === '__new') return A.progFromTemplate();
+        if (!leave()) return;
+        const i = c.oldProgs.findIndex(x => x.id === v); if (i < 0) return;
+        const next = c.oldProgs.splice(i, 1)[0]; c.oldProgs.unshift(p); c.programme = next; save();
+        draft = null; localStorage.removeItem('cb_draft'); swap({ ...route, week: 0, day: '' });
+      });
+    }
   };
 };
 
-SUB.sessions = c => {
-  const sess = [...c.sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+V.progedit = () => {
+  const c = client(route.id);
+  if (!c || !c.programme) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  prog = c.programme;
+  bind = { obj: prog, after: () => { prog.updatedTs = Date.now(); save(); } };
   return {
-    html: `<div class="btns"><button class="btn" data-a="startSession" data-id="${c.id}">+ Log session</button><button class="btn ghost" data-a="importPaste">Import client log</button></div>
-      <div class="card">${sess.length ? sess.map(s => sessionRow(c, s)).join('') : '<div class="empty">No sessions logged yet.</div>'}</div>`,
-    after() {
-      let changed = false;
-      c.sessions.forEach(s => { if (s.source === 'client' && !s.seen) { s.seen = true; changed = true; } });
-      if (changed) save();
-    }
+    title: 'Edit programme', back: true,
+    html: `<div class="btns"><button class="btn ghost sm" data-a="progSaveTemplate">Save as template</button><button class="btn danger sm" data-a="progClear">Remove programme</button></div>
+      ${progEditorHtml(prog, CB.workMap(prog, c.sessions))}`
   };
 };
 
@@ -507,7 +574,7 @@ V.settings = () => {
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.2 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.3 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -566,7 +633,7 @@ function cleanSession(s, source) {
   const arr = v => Array.isArray(v) ? v : [];
   return {
     id: String(s.id).slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? s.date : CB.today(), title: String(s.title || 'Workout').slice(0, 80),
-    dayId: String(s.dayId || '').slice(0, 40), source, counts: false, seen: false, created: Date.now(),
+    dayId: String(s.dayId || '').slice(0, 40), progId: String(s.progId || '').slice(0, 40), week: CB.firstInt(s.week) || undefined, updated: CB.num(s.updated) || 0, source, counts: false, seen: false, created: Date.now(),
     rpe: CB.num(s.rpe) || '', notes: String(s.notes || '').slice(0, 1500),
     exercises: arr(s.exercises).slice(0, 40).map(x => ({ name: String(x.name || '').slice(0, 80), target: String(x.target || '').slice(0, 120),
       spec: x.spec ? { reps: String(x.spec.reps || '').slice(0, 30), eff: String(x.spec.eff || '').slice(0, 40) } : undefined, unit: x.unit === 'RPE' ? 'RPE' : 'RIR',
@@ -581,9 +648,11 @@ async function importFlow(raw) {
   if (!d || d.t !== 'log') { toast('That isn\'t a client log.'); return false; }
   const c = client(d.cid);
   if (!c) { toast(`No client in your app matches this log${d.name ? ' from ' + d.name : ''}.`); return false; }
-  let ns = 0, nw = 0;
+  let ns = 0, nw = 0, nu = 0;
   (Array.isArray(d.sessions) ? d.sessions : []).forEach(s => {
-    if (!s || !s.id || c.sessions.some(x => x.id === String(s.id))) return;
+    if (!s || !s.id) return;
+    const i = c.sessions.findIndex(x => x.id === String(s.id));
+    if (i >= 0) { if (c.sessions[i].source === 'client' && CB.num(s.updated) > (c.sessions[i].updated || 0)) { c.sessions[i] = cleanSession(s, 'client'); nu++; } return; }
     c.sessions.push(cleanSession(s, 'client')); ns++;
   });
   (Array.isArray(d.weighins) ? d.weighins : []).forEach(w => {
@@ -592,9 +661,9 @@ async function importFlow(raw) {
       notes: String(w.notes || '').slice(0, 500), source: 'client', seen: false }); nw++;
   });
   await saveNow();
-  const newPrs = CB.prs(c.sessions).events.filter(e => d.sessions && d.sessions.some(s => String(s.id) === e.sid)).length;
-  toast(ns || nw ? `${first(c.name)}: ${ns} workout${ns === 1 ? '' : 's'}${nw ? `, ${nw} weigh-in${nw === 1 ? '' : 's'}` : ''} added${newPrs ? ` · ${newPrs} PR${newPrs > 1 ? 's' : ''}!` : ''}` : 'Already imported. Nothing new.');
-  go({ view: 'client', id: c.id, sub: 'sessions' });
+  const newPrs = ns + nu ? CB.prs(c.sessions).events.filter(e => d.sessions && d.sessions.some(s => String(s.id) === e.sid)).length : 0;
+  toast(ns || nw || nu ? `${first(c.name)}: ${[ns ? `${ns} workout${ns === 1 ? '' : 's'} added` : '', nu ? `${nu} workout${nu === 1 ? '' : 's'} updated` : '', nw ? `${nw} weigh-in${nw === 1 ? '' : 's'} added` : ''].filter(Boolean).join(', ')}${newPrs ? ` · ${newPrs} PR${newPrs > 1 ? 's' : ''}!` : ''}` : 'Already imported. Nothing new.');
+  draft = null; go({ view: 'client', tab: 'clients', id: c.id, sub: 'training' });
 }
 
 /* ---------- backup ---------- */
@@ -628,6 +697,7 @@ $('#restoreIn').addEventListener('change', async e => {
 /* ---------- actions ---------- */
 const A = {};
 A.tab = d => go({ tab: d.t });
+A.reload = () => location.reload();
 A.back = () => history.back();
 A.filter = d => swap({ ...route, filter: d.f });
 A.openClient = d => go({ view: 'client', tab: 'clients', id: d.id, sub: d.sub || 'overview' });
@@ -644,13 +714,19 @@ A.addClient = () => sheet('New client', `
     S.clients.push(c); save(); go({ view: 'client', tab: 'clients', id: c.id, sub: 'overview' });
   });
 
-A.progNew = () => { const c = client(route.id); c.programme = blankProg(); save(); render(); };
-A.progFromTemplate = () => sheet('Use a template', (S.templates.length ? '<h3>My templates</h3>' + S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join('') : '') +
+function setProgramme(c, np) {
+  if (c.programme) c.oldProgs.unshift(c.programme);
+  np.start = CB.today(); c.programme = np; draft = null; localStorage.removeItem('cb_draft'); save();
+}
+A.progNew = () => { const c = client(route.id); closeSheets(); setProgramme(c, blankProg()); go({ view: 'progedit', tab: 'clients', id: c.id }); };
+A.progEdit = () => go({ view: 'progedit', tab: 'clients', id: route.id });
+A.progFromTemplate = () => sheet('Choose a programme', '<button type="button" class="btn ghost wide" data-a="progNew" style="margin-bottom:8px">Start from blank</button>' + (S.templates.length ? '<h3>My templates</h3>' + S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join('') : '') +
   [2, 3, 4, 5, 6].map(n => `<h3 style="margin-top:16px">${n} days a week</h3>` + LIBRARY.filter(L => L.days === n).map(L => `<div class="list-item tap" data-a="applyTpl" data-lid="${E(L.id)}"><div class="grow"><b>${E(L.name)}</b><div class="small muted">${E(GOALS[L.goal])} · ${E(L.level)}</div></div><span class="muted">›</span></div>`).join('')).join(''));
 A.applyTpl = d => {
   const c = client(route.id);
-  if (c.programme && !confirm('Replace ' + first(c.name) + '\'s current programme with this template?')) return;
-  c.programme = d.lid ? libToProg(LIBRARY.find(x => x.id === d.lid)) : copyProg(S.templates.find(x => x.id === d.tid)); c.programme.start = CB.today(); save(); closeSheets(); swap({ ...route, sub: 'programme' }); toast('Template copied. Tweak it for ' + first(c.name));
+  setProgramme(c, d.lid ? libToProg(LIBRARY.find(x => x.id === d.lid)) : copyProg(S.templates.find(x => x.id === d.tid)));
+  closeSheets(); route = { view: 'client', tab: 'clients', id: c.id, sub: 'training' }; history.replaceState(route, ''); render();
+  toast(c.oldProgs.length ? 'Switched programme. The old one is in the Programme dropdown.' : 'Programme added. Tweak it in Edit programme.');
 };
 A.progSaveTemplate = () => {
   const c = client(route.id);
@@ -658,7 +734,7 @@ A.progSaveTemplate = () => {
     const t = copyProg(c.programme); t.name = f.name.trim() || 'Untitled'; S.templates.push(t); save(); toast('Saved to Templates');
   });
 };
-A.progClear = () => { const c = client(route.id); if (confirm('Remove this programme from ' + first(c.name) + '? Logged sessions are kept.')) { c.programme = null; save(); render(); } };
+A.progClear = () => { const c = client(route.id); if (confirm('Remove this programme from ' + first(c.name) + '? Logged sessions are kept.')) { c.programme = c.oldProgs.shift() || null; draft = null; save(); history.back(); } };
 A.progSend = async () => {
   const c = client(route.id);
   if (!c.programme || !c.programme.days.some(d => d.exercises.some(x => x.name.trim()))) return toast('Add some exercises first');
@@ -686,13 +762,8 @@ A.pickClientForSession = () => {
   if (!act.length) return toast('Add a client first');
   sheet('Who are you training?', act.map(c => `<div class="list-item tap" data-a="startSession" data-id="${c.id}"><div class="avatar">${E(initials(c.name))}</div><div class="grow"><b>${E(c.name)}</b></div><span class="muted">›</span></div>`).join(''));
 };
-A.startSession = d => {
-  const c = client(d.id); closeSheets();
-  const days = c.programme ? c.programme.days.filter(x => x.exercises.length) : [];
-  if (!days.length) return newSession(c, null);
-  sheet('Which workout?', days.map(x => `<div class="list-item tap" data-a="newSessionDay" data-id="${c.id}" data-day="${E(x.id)}"><div class="grow"><b>${E(x.name)}</b><div class="small muted">${E(x.exercises.map(e => e.name).filter(Boolean).join(', '))}</div></div><span class="muted">›</span></div>`).join('') +
-    `<div class="list-item tap" data-a="newSessionDay" data-id="${c.id}" data-day=""><div class="grow"><b>Blank session</b><div class="small muted">Add exercises as you go</div></div><span class="muted">›</span></div>`);
-};
+A.startSession = d => { closeSheets(); draft = null; go({ view: 'client', tab: 'clients', id: d.id, sub: 'training' }); };
+A.blankSession = () => newSession(client(route.id), null);
 A.newSessionDay = d => { const c = client(d.id); newSession(c, d.day ? c.programme.days.find(x => x.id === d.day) : null); };
 function newSession(c, day) {
   draft = { id: CB.uid(), date: CB.today(), title: day ? day.name : 'Session', dayId: day ? day.id : '', source: 'coach', counts: true, seen: true, created: Date.now(), rpe: '', notes: '',
@@ -701,9 +772,14 @@ function newSession(c, day) {
       : [{ name: '', sets: [{ w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }] }] };
   go({ view: 'session', tab: 'clients', id: c.id, sid: draft.id });
 }
-A.openSession = d => { draft = null; go({ view: 'session', tab: 'clients', id: d.id, sid: d.sid }); };
+A.openSession = d => {
+  const c = client(d.id), s = c.sessions.find(x => x.id === d.sid);
+  if (s && c.programme && s.progId === c.programme.id && s.week) { draft = null; localStorage.removeItem('cb_draft'); swap({ view: 'client', tab: 'clients', id: c.id, sub: 'training', week: s.week, day: s.dayId }); window.scrollTo(0, 0); return; }
+  draft = null; go({ view: 'session', tab: 'clients', id: d.id, sid: d.sid });
+};
 A.setAdd = d => { CB.addSet(draft.exercises[d.x]); bind && bind.after(); render(); };
-A.tick = d => { CB.tickSet(draft.exercises[d.x], +d.s); bind && bind.after(); render(); };
+let lastTick = { k: '', t: 0 };
+A.tick = d => { const k = d.x + '.' + d.s, now = Date.now(); if (lastTick.k === k && now - lastTick.t < 450) return; lastTick = { k, t: now }; CB.tickSet(draft.exercises[d.x], +d.s); bind && bind.after(); render(); };
 A.setDel = d => { draft.exercises[d.x].sets.pop(); bind && bind.after(); render(); };
 A.sexAdd = () => { draft.exercises.push({ name: '', sets: [{ w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }, { w: '', r: '', e: '', done: false }] }); render(); setTimeout(() => { const i = document.querySelectorAll('[data-bind$=".name"]'); i[i.length - 1]?.focus(); }); };
 A.sexDel = d => { draft.exercises.splice(+d.x, 1); render(); };
@@ -715,26 +791,31 @@ function showNext(c, s) {
     const w = key && work[key]; if (!w || w.kg === '' || w.kg == null) return '';
     return `<div class="list-item"><div class="grow"><b>${E(x.name)}</b><div class="small muted">${E(w.reason)}</div></div><b>${E(w.kg)}kg</b>${CB.changeTag(w)}</div>`;
   }).join('');
-  if (rows) sheet('Next session weights', `<p class="small muted" style="margin-top:0">These load in automatically next time.</p>${rows}`, 'Got it', () => {});
+  if (rows) setTimeout(() => sheet('Next session weights', `<p class="small muted" style="margin-top:0">These load in automatically next time.</p>${rows}`, 'Got it', () => {}), 50);
 }
 A.sessionSave = async () => {
   const c = client(route.id);
-  draft.exercises = draft.exercises.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim(), sets: CB.keepSets(x) })).filter(x => x.sets.length);
-  if (!draft.exercises.length && !draft.notes) return toast('Add at least one exercise');
-  const i = c.sessions.findIndex(s => s.id === draft.id);
-  if (i >= 0) c.sessions[i] = draft; else c.sessions.push(draft);
-  const prs = CB.prs(c.sessions).events.filter(e => e.sid === draft.id);
+  if (!draftDirty() && draft.exercises.some(x => x.sets.some(st => CB.num(st.w) > 0))) {
+    if (!confirm('No sets ticked yet. Mark every set that has a weight as done at the target reps?')) return;
+    draft.exercises.forEach(x => x.sets.forEach((st, si) => { if (CB.num(st.w) > 0 && !st.done) CB.tickSet(x, si); }));
+  }
+  const exs = draft.exercises.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim(), sets: CB.keepSets(x) })).filter(x => x.sets.length);
+  if (!exs.length && !String(draft.notes || '').trim()) return toast('Tick at least one set first');
+  const { slot, ...rest } = draft;
+  const sess = { ...rest, exercises: exs, updated: Date.now() };
+  const i = c.sessions.findIndex(s => s.id === sess.id);
+  if (i >= 0) c.sessions[i] = sess; else c.sessions.push(sess);
+  const prs = CB.prs(c.sessions).events.filter(e => e.sid === sess.id);
   await saveNow(); localStorage.removeItem('cb_draft');
   const p = pkg(c);
-  const saved = c.sessions.find(s => s.id === draft.id) || draft;
-  draft = null;
   toast(prs.length ? `🏆 ${prs.length} PR${prs.length > 1 ? 's' : ''}! ${prs.map(e => e.name).join(', ')}` : `Saved${p.bought ? ` · ${p.left} session${p.left === 1 ? '' : 's'} left` : ''}`);
-  route = { view: 'client', tab: 'clients', id: c.id, sub: 'sessions' }; history.replaceState(route, ''); render();
-  showNext(c, saved);
+  if (route.sub === 'training') { draft = { ...clone(sess), slot }; if (sess.week) { route = { ...route, week: sess.week, day: sess.dayId }; history.replaceState(route, ''); } render(); }
+  else { draft = null; route = { view: 'client', tab: 'clients', id: c.id, sub: 'training' }; history.replaceState(route, ''); render(); }
+  showNext(c, sess);
 };
 A.sessionDelete = () => {
   const c = client(route.id); if (!confirm('Delete this session?')) return;
-  c.sessions = c.sessions.filter(s => s.id !== draft.id); draft = null; localStorage.removeItem('cb_draft'); save(); history.back();
+  c.sessions = c.sessions.filter(s => s.id !== draft.id); draft = null; localStorage.removeItem('cb_draft'); save(); if (route.sub === 'training') render(); else history.back();
 };
 
 A.weighAdd = () => sheet('Weigh-in', `
@@ -803,9 +884,8 @@ A.libGive = () => {
 };
 A.libGiveTo = d => {
   const c = client(d.id);
-  if (c.programme && !confirm('Replace ' + first(c.name) + '\'s current programme?')) return;
-  c.programme = libToProg(LIBRARY.find(x => x.id === route.lid)); c.programme.start = CB.today(); save();
-  go({ view: 'client', tab: 'clients', id: c.id, sub: 'programme' }); toast('Given to ' + first(c.name) + '. Tweak it, then tap Send.');
+  setProgramme(c, libToProg(LIBRARY.find(x => x.id === route.lid)));
+  go({ view: 'client', tab: 'clients', id: c.id, sub: 'training' }); toast('Given to ' + first(c.name) + '. Tap Send when ready.');
 };
 A.tplNew = () => { const t = blankProg('New template'); t.start = ''; S.templates.push(t); save(); go({ view: 'template', tab: 'programmes', tid: t.id }); };
 A.tplOpen = d => go({ view: 'template', tab: 'programmes', tid: d.tid });
@@ -825,6 +905,7 @@ document.addEventListener('click', e => {
 function onBind(e) {
   const el = e.target; if (!el.dataset || !el.dataset.bind || !bind) return;
   setPath(bind.obj, el.dataset.bind, el.type === 'checkbox' ? el.checked : el.value);
+  if (bind.obj === draft) CB.cascadeKg(draft, el.dataset.bind);
   bind.after && bind.after(el);
 }
 document.addEventListener('input', onBind);

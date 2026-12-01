@@ -24,8 +24,7 @@ Nothing is uploaded anywhere.
 ## 3. Daily use
 
 - **Clients → + Add**: add a client and (optionally) their package, e.g. 10 sessions for £250.
-- **Programme tab**: build their programme, or copy one from **Templates**.
-- **+ Log session**: pick the day. Weights fill in from last time. Ticking "PT session" uses one session from their package.
+- **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. "Edit programme" changes exercises; switching programme keeps the old one in the dropdown.
 - **Send to client**: sends a WhatsApp link with their programme.
 
 ### What the client does
@@ -55,6 +54,6 @@ Go to **Settings → Back up now** and save the file to Google Drive or email it
 
 ## Updating the app later
 
-Upload the changed files to the same GitHub repository. Then, in `sw.js`, change
-`VERSION = 'coachbook-v1.1'` to a new number (e.g. `v1.2`) so phones fetch the update.
-Phones pick up the new version the second time they open the app.
+Upload the changed files to the same GitHub repository (replace the old ones).
+When online, the app always loads the newest files, so updates show up the next time you open it (give GitHub 1-2 minutes after uploading).
+If something ever looks half-updated, close the app fully and reopen it.

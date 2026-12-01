@@ -1,5 +1,6 @@
 /* Coach Book — helpers shared by the coach app (index.html) and the client page (client.html) */
 const CB = {
+  VERSION: '1.3',
   esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },
@@ -223,6 +224,17 @@ const CB = {
       if (!(CB.num(s.r) > 0) && R.kind === 'range') s.r = R.lo;
       if ((s.e === '' || s.e == null) && F.has) s.e = F.unit === 'RIR' ? F.hi : F.lo;
     }
+  },
+  // Typing a weight fills the empty weight boxes below it in the same exercise
+  cascadeKg(obj, path) {
+    const m = String(path).match(/^exercises\.(\d+)\.sets\.(\d+)\.w$/); if (!m) return;
+    const x = obj.exercises[+m[1]], v = x.sets[+m[2]].w;
+    for (let i = +m[2] + 1; i < x.sets.length; i++) {
+      const st = x.sets[i]; if (st.done || (st.w !== '' && st.w != null && st._auto !== true)) continue;
+      st.w = v; st._auto = true;
+      const el = document.querySelector(`[data-bind="exercises.${m[1]}.sets.${i}.w"]`); if (el) el.value = v;
+    }
+    x.sets[+m[2]]._auto = false;
   },
   addSet(x) { const l = x.sets[x.sets.length - 1] || {}; x.sets.push({ w: l.w || '', r: '', e: '', done: false }); },
   keepSets(x) { return (x.sets || []).filter(s => s.done || CB.num(s.r) > 0).map(s => ({ w: CB.num(s.w) || '', r: CB.num(s.r) || '', e: s.e === '' || s.e == null ? '' : CB.num(s.e), done: !!s.done })); },

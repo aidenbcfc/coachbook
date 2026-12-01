@@ -8,7 +8,7 @@
 <link rel="manifest" href="client.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=1.3">
 <title>My programme</title>
 <style>
   .printonly { display: none; }
@@ -21,9 +21,10 @@
 <div class="printonly" id="print"></div>
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
-<script src="shared.js"></script>
+<script src="shared.js?v=1.3"></script>
 <script>
 'use strict';
+const APP_VERSION = '1.3';
 const E = CB.esc, $ = s => document.querySelector(s);
 let D = null;            // { payload, logs, weighins, draft }
 let view = { v: 'workouts' };
@@ -35,16 +36,6 @@ function toast(m) { document.querySelectorAll('.toast').forEach(t => t.remove())
 const P = () => D.payload, coach = () => P().coach || {}, prog = () => P().prog;
 const ex = x => ({ name: x[0] || '', sets: x[1] || '', reps: x[2] || '', load: x[3] || '', rest: x[4] || '', notes: x[5] || '' });
 const unsent = () => ({ s: D.logs.filter(l => !l.sent), w: D.weighins.filter(l => !l.sent) });
-
-function lastFor(name) {
-  const k = CB.norm(name);
-  const logs = [...D.logs].sort((a, b) => b.date.localeCompare(a.date));
-  for (const l of logs) for (const x of l.exercises) if (CB.norm(x.name) === k) {
-    const s = x.sets.filter(st => CB.num(st.w) > 0 || CB.num(st.r) > 0); if (s.length) return { date: l.date, sets: s };
-  }
-  const c = (P().last || {})[k];
-  return c ? { date: c[2], sets: [{ w: c[0], r: c[1] }], coach: true } : null;
-}
 
 function progShape() { return { days: prog().days.map(d => ({ id: d.id, exercises: d.ex.map(ex) })) }; }
 function workMap() {
@@ -64,13 +55,14 @@ function render() {
   document.title = (coach().business || 'My programme');
   const u = unsent(), n = u.s.length + u.w.length;
   const out = (V[view.v] || V.workouts)();
-  $('#top').innerHTML = (out.back ? '<button class="back" data-a="back">‹</button>' : '<span class="dot"></span>') + `<h1>${E(out.title)}</h1>`;
+  $('#top').innerHTML = (out.back ? '<button class="back" data-a="back">‹</button>' : '<span class="dot"></span>') + `<h1>${E(out.title)}</h1>` + (CB.VERSION === APP_VERSION ? `<span class="ver">v${APP_VERSION}</span>` : `<button class="ver bad" data-a="reload">v${APP_VERSION} · tap to update</button>`);
   $('#app').innerHTML = out.html;
   $('#fab').innerHTML = out.fab !== undefined ? out.fab : (n ? `<button class="btn wa" data-a="send">Send ${n} update${n > 1 ? 's' : ''} to ${E(coach().name || 'your coach')}</button>` : '');
-  $('#tabs').innerHTML = view.v === 'log' ? '' : [['workouts', 'Workouts'], ['history', 'History'], ['progress', 'Progress']].map(([k, l]) =>
+  $('#tabs').innerHTML = [['workouts', 'Workouts'], ['history', 'History'], ['progress', 'Progress']].map(([k, l]) =>
     `<button class="${view.v === k ? 'on' : ''}" data-a="tab" data-v="${k}" style="font-size:13px;padding:16px 0 18px">${l}</button>`).join('');
-  $('#tabs').style.display = view.v === 'log' ? 'none' : '';
+  $('#tabs').style.display = '';
   $('#print').innerHTML = printHtml();
+  if (out.after) out.after();
 }
 
 function renderEmpty() {
@@ -83,43 +75,52 @@ function renderEmpty() {
 }
 
 const V = {};
+const nWeeks = () => Math.max(CB.firstInt(prog().weeks) || 1, ...D.logs.filter(l => l.progId === prog().id).map(l => l.week || 1));
+const loggedSlot = (w, id) => D.logs.find(l => l.progId === prog().id && l.week === w && l.dayId === id);
+const draftDirty = () => D.draft && D.draft.exercises.some(x => x.sets.some(s => s.done || CB.num(s.r) > 0));
 V.workouts = () => {
-  const p = prog();
-  const wk = workMap();
-  const lastDone = id => { const l = D.logs.filter(x => x.dayId === id).sort((a, b) => b.date.localeCompare(a.date))[0]; return l ? l.date : null; };
-  return {
-    title: coach().business || 'My programme',
-    html: `<h2>Hi ${E(P().client.name)} 👋</h2>
-      <div class="card"><div class="between"><h3 style="margin:0">${E(p.name || 'Your programme')}</h3><span class="pill">${p.weeks ? E(p.weeks) + ' weeks' : p.days.length + ' days'}</span></div>
-        <p class="small muted" style="margin:6px 0 0">From ${E(coach().name || 'your coach')} · updated ${E(CB.fmtDate(P().issued))}</p>
-        ${p.notes ? `<p style="white-space:pre-wrap;margin:10px 0 0">${E(p.notes)}</p>` : ''}</div>
-      ${p.days.map(d => { const ld = lastDone(d.id); return `<div class="card tap" data-a="openDay" data-id="${E(d.id)}">
-        <div class="between"><h3 style="margin:0">${E(d.name)}</h3><span class="btn sm">Start ›</span></div>
-        <div class="small muted" style="margin-top:6px">${d.ex.map(x => { const w = wk[d.id + '|' + CB.norm(x[0])]; return E(x[0]) + (w && w.kg !== '' && w.kg != null ? ` <b style="color:var(--ink)">${E(w.kg)}kg</b>` : ''); }).join(' · ')}</div>
-        <div class="small" style="margin-top:6px">${ld ? `Last done ${E(CB.fmtDate(ld))}` : '<span class="muted">Not done yet</span>'}</div></div>`; }).join('')}
-      <div class="btns no-print"><button class="btn ghost sm" data-a="print">Print / save PDF</button></div>`
-  };
-};
-
-V.log = () => {
-  const p = prog(), d = p.days.find(x => x.id === view.day);
-  if (!d) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  const p = prog(), n = nWeeks();
+  let wk = +view.week || 0, dayId = view.day;
+  if (!wk || wk > n || !p.days.some(d => d.id === dayId)) {
+    let def = null;
+    for (let w = 1; w <= n && !def; w++) for (const d of p.days) if (!loggedSlot(w, d.id)) { def = { w, id: d.id }; break; }
+    def = def || { w: n, id: p.days[p.days.length - 1].id };
+    if (!wk || wk > n) wk = def.w; if (!p.days.some(d => d.id === dayId)) dayId = def.id;
+  }
+  const d = p.days.find(x => x.id === dayId), slot = p.id + '|' + wk + '|' + d.id, existing = loggedSlot(wk, d.id);
   const work = workMap();
-  if (!D.draft || D.draft.dayId !== d.id) {
-    D.draft = { id: CB.uid(), dayId: d.id, title: d.name, date: CB.today(), rpe: '', notes: '',
+  if (!D.draft || D.draft.slot !== slot) {
+    D.draft = existing ? { ...JSON.parse(JSON.stringify(existing)), slot } : { id: CB.uid(), slot, progId: p.id, week: wk, dayId: d.id, title: d.name, date: CB.today(), rpe: '', notes: '',
       exercises: d.ex.map(ex).map(x => CB.makeLogEx(x, work[d.id + '|' + CB.norm(x.name)])) };
     save();
   }
-  const dr = D.draft;
+  const dr = D.draft, u = unsent(), un = u.s.length + u.w.length;
+  const weekDone = w => p.days.every(x => loggedSlot(w, x.id));
   return {
-    title: d.name, back: true,
-    html: `<details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
-      <label>Date<input type="date" data-bind="date" value="${E(dr.date)}"></label>
+    title: coach().business || 'My programme',
+    html: `<h2>Hi ${E(P().client.name)} 👋</h2>
+      ${un ? `<div class="card" style="border-color:#b7e4c7;background:#f0faf4"><div class="between"><span class="small"><b>${un} update${un > 1 ? 's' : ''}</b> not sent to ${E(coach().name || 'your coach')} yet</span><button class="btn wa sm" data-a="send">Send</button></div></div>` : ''}
+      <div class="card">
+        <div class="between"><h3 style="margin:0">${E(p.name || 'Your programme')}</h3><span class="pill">${p.weeks ? E(p.weeks) + ' weeks' : p.days.length + ' days'}</span></div>
+        <p class="small muted" style="margin:4px 0 10px">From ${E(coach().name || 'your coach')} · updated ${E(CB.fmtDate(P().issued))}</p>
+        <div class="grid2"><label style="margin:0">Week<select id="selWeek">${Array.from({ length: n }, (_, i) => i + 1).map(w => `<option value="${w}" ${w === wk ? 'selected' : ''}>Week ${w}${weekDone(w) ? ' ✓' : ''}</option>`).join('')}</select></label>
+          <label style="margin:0">Day<select id="selDay">${p.days.map(x => `<option value="${E(x.id)}" ${x.id === d.id ? 'selected' : ''}>${E(x.name)}${loggedSlot(wk, x.id) ? ' ✓' : ''}</option>`).join('')}</select></label></div>
+        ${p.notes ? `<details class="small" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Notes from ${E(coach().name || 'your coach')}</summary><p style="white-space:pre-wrap;margin:6px 0 0">${E(p.notes)}</p></details>` : ''}
+      </div>
+      <div class="card"><div class="between"><h3 style="margin:0">${E(d.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">✓ Done${existing.sent ? ' · sent' : ''}</span>` : '<span class="pill">To do</span>'}</div>
+        <label style="margin:10px 0 0">Date<input type="date" data-bind="date" value="${E(dr.date)}"></label></div>
+      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
       ${dr.exercises.map((x, xi) => CB.exCard(x, xi, { work: work[d.id + '|' + CB.norm(x.name)] })).join('')}
-      <div class="card"><label>How hard was it? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
+      <div class="card"><label>How hard was it overall? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
         <label style="margin:0">Notes for ${E(coach().name || 'your coach')}<textarea data-bind="notes" placeholder="Anything hurt? Felt strong?">${E(dr.notes)}</textarea></label></div>
-      <button class="btn ghost wide" data-a="discard">Discard workout</button>`,
-    fab: `<button class="btn" data-a="finish">Finish workout</button>`
+      ${existing ? `<button class="btn ghost wide" data-a="delLog" data-id="${E(existing.id)}">Delete this workout</button>` : (draftDirty() ? `<button class="btn ghost wide" data-a="discard">Clear this workout</button>` : '')}
+      <div class="btns no-print"><button class="btn ghost sm" data-a="print">Print / save PDF</button></div>`,
+    fab: `<button class="btn" data-a="finish">${existing ? 'Update workout' : 'Finish workout'}</button>`,
+    after() {
+      const leave = () => !(draftDirty() && !existing) || confirm('You have unsaved sets. Leave this workout?');
+      $('#selWeek').addEventListener('change', e => { if (!leave()) { e.target.value = wk; return; } D.draft = null; view = { v: 'workouts', week: +e.target.value, day: d.id }; history.replaceState(view, ''); render(); });
+      $('#selDay').addEventListener('change', e => { if (!leave()) { e.target.value = d.id; return; } D.draft = null; view = { v: 'workouts', week: wk, day: e.target.value }; history.replaceState(view, ''); render(); });
+    }
   };
 };
 
@@ -130,12 +131,12 @@ V.history = () => {
     title: 'History',
     html: logs.length ? logs.map(l => {
       const prs = ev.filter(e => e.sid === l.id);
-      return `<div class="card"><div class="between"><div><b>${E(l.title)}</b><div class="small muted">${E(CB.fmtDate(l.date))}${l.rpe ? ' · effort ' + E(l.rpe) + '/10' : ''}</div></div>
+      return `<div class="card"><div class="between"><div><b>${E(l.title)}${l.week ? ' · Week ' + E(l.week) : ''}</b><div class="small muted">${E(CB.fmtDate(l.date))}${l.rpe ? ' · effort ' + E(l.rpe) + '/10' : ''}</div></div>
         <span class="pill ${l.sent ? 'good' : 'warn'}">${l.sent ? 'Sent' : 'Not sent'}</span></div>
         <table class="t" style="margin-top:8px">${l.exercises.map(x => `<tr><td><b>${E(x.name)}</b></td><td>${x.sets.map(s => E(s.w) + '×' + E(s.r)).join(', ')}</td></tr>`).join('')}</table>
         ${prs.length ? `<p class="small" style="margin:8px 0 0">${prs.map(e => `<span class="pr">🏆 ${E(e.name)}</span> ${E(e.text)}`).join('<br>')}</p>` : ''}
         ${l.notes ? `<p class="small muted" style="margin:8px 0 0">${E(l.notes)}</p>` : ''}
-        ${!l.sent ? `<button class="btn ghost sm" style="margin-top:10px" data-a="delLog" data-id="${E(l.id)}">Delete</button>` : ''}</div>`;
+        <div class="btns" style="margin:10px 0 0">${l.week && l.progId === prog().id ? `<button class="btn ghost sm" data-a="openLog" data-w="${E(l.week)}" data-d="${E(l.dayId)}">Open / edit</button>` : ''}${!l.sent ? `<button class="btn ghost sm" data-a="delLog" data-id="${E(l.id)}">Delete</button>` : ''}</div></div>`;
     }).join('') : '<div class="card empty">No workouts logged yet. Pick one from Workouts.</div>'
   };
 };
@@ -168,22 +169,26 @@ function printHtml() {
 const A = {};
 A.tab = d => { view = { v: d.v }; history.replaceState(view, ''); render(); scrollTo(0, 0); };
 A.back = () => history.back();
-A.openDay = d => go({ v: 'log', day: d.id });
 A.setAdd = d => { CB.addSet(D.draft.exercises[d.x]); save(); render(); };
-A.tick = d => { CB.tickSet(D.draft.exercises[d.x], +d.s); save(); render(); };
+let lastTick = { k: '', t: 0 };
+A.tick = d => { const k = d.x + '.' + d.s, now = Date.now(); if (lastTick.k === k && now - lastTick.t < 450) return; lastTick = { k, t: now }; CB.tickSet(D.draft.exercises[d.x], +d.s); save(); render(); };
 A.setDel = d => { D.draft.exercises[d.x].sets.pop(); save(); render(); };
-A.discard = () => { if (confirm('Discard this workout?')) { D.draft = null; save(); history.back(); } };
+A.discard = () => { if (confirm('Clear what you\'ve entered for this workout?')) { D.draft = null; save(); render(); } };
 A.finish = () => {
   const dr = D.draft;
-  const ticked = dr.exercises.some(x => x.sets.some(s => s.done));
-  if (!ticked && !confirm('You haven\'t ticked any sets. Save the sets you entered reps for?')) return;
-  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target, spec: x.spec, unit: x.unit, sets: CB.keepSets(x) })).filter(x => x.sets.length);
-  if (!exs.length) return toast('Nothing to save yet. Tick your sets first.');
-  const log = { id: dr.id, dayId: dr.dayId, title: dr.title, date: dr.date || CB.today(), rpe: CB.num(dr.rpe) || '', notes: String(dr.notes || '').trim(), exercises: exs, sent: false, created: Date.now() };
-  D.logs.push(log); D.draft = null; save();
+  if (!draftDirty()) {
+    if (!dr.exercises.some(x => x.sets.some(s => CB.num(s.w) > 0)) || !confirm('No sets ticked yet. Mark every set as done at the target reps?')) return toast('Tick your sets as you finish them');
+    dr.exercises.forEach(x => x.sets.forEach((s, si) => { if (!s.done) CB.tickSet(x, si); }));
+  }
+  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target, spec: x.spec, unit: x.unit, notes: x.notes, sets: CB.keepSets(x) })).filter(x => x.sets.length);
+  if (!exs.length) return toast('Tick your sets as you finish them');
+  const log = { id: dr.id, progId: dr.progId, week: dr.week, dayId: dr.dayId, title: dr.title, date: dr.date || CB.today(), rpe: CB.num(dr.rpe) || '', notes: String(dr.notes || '').trim(), exercises: exs, sent: false, created: dr.created || Date.now(), updated: Date.now() };
+  const i = D.logs.findIndex(l => l.id === log.id);
+  if (i >= 0) D.logs[i] = log; else D.logs.push(log);
+  D.draft = { ...JSON.parse(JSON.stringify(log)), slot: dr.slot }; save();
   const prs = CB.prs(D.logs).events.filter(e => e.sid === log.id);
   toast(prs.length ? `🏆 New PR${prs.length > 1 ? 's' : ''}: ${prs.map(e => e.name).join(', ')}` : 'Workout saved 💪');
-  view = { v: 'history' }; history.replaceState(view, ''); render(); scrollTo(0, 0);
+  render();
   const work = workMap();
   const rows = exs.map(x => { const w = work[log.dayId + '|' + CB.norm(x.name)]; return w && w.kg !== '' && w.kg != null ?
     `<div class="list-item"><div class="grow"><b>${E(x.name)}</b><div class="small muted">${E(w.reason)}</div></div><b>${E(w.kg)}kg</b>${CB.changeTag(w)}</div>` : ''; }).join('');
@@ -194,7 +199,7 @@ A.finish = () => {
     document.body.appendChild(bg);
   }
 };
-A.delLog = d => { if (confirm('Delete this workout?')) { D.logs = D.logs.filter(l => l.id !== d.id); save(); render(); } };
+A.delLog = d => { if (confirm('Delete this workout?')) { D.logs = D.logs.filter(l => l.id !== d.id); if (D.draft && D.draft.id === d.id) D.draft = null; save(); render(); } };
 A.addWeight = () => {
   const w = CB.num($('#wkg').value), waist = CB.num($('#wwaist').value);
   if (!w && !waist) return toast('Enter your weight');
@@ -204,7 +209,7 @@ A.resendAll = () => { D.logs.forEach(l => l.sent = false); D.weighins.forEach(l 
 A.send = async (d, el) => {
   const u = unsent();
   const payload = { t: 'log', v: 1, cid: P().cid, name: P().client.name, sent: new Date().toISOString(),
-    sessions: u.s.map(l => ({ id: l.id, dayId: l.dayId, title: l.title, date: l.date, rpe: l.rpe, notes: l.notes, exercises: l.exercises })),
+    sessions: u.s.map(l => ({ id: l.id, progId: l.progId, week: l.week, updated: l.updated, dayId: l.dayId, title: l.title, date: l.date, rpe: l.rpe, notes: l.notes, exercises: l.exercises })),
     weighins: u.w.map(w => ({ id: w.id, date: w.date, weight: w.weight, waist: w.waist })) };
   const url = (coach().app || new URL('index.html', location.href).href) + '#import=' + await CB.pack(payload);
   const parts = [u.s.length ? `${u.s.length} workout${u.s.length > 1 ? 's' : ''}` : '', u.w.length ? `${u.w.length} weigh-in${u.w.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
@@ -216,6 +221,8 @@ A.send = async (d, el) => {
   }, 1200);
 };
 A.print = () => window.print();
+A.reload = () => location.reload();
+A.openLog = d => { D.draft = null; view = { v: 'workouts', week: +d.w, day: d.d }; history.replaceState(view, ''); render(); scrollTo(0, 0); };
 A.pasteLink = () => openFromHash(($('#paste').value.match(/#p=([A-Za-z0-9_-]+)/) || [])[0] || '');
 
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return; e.preventDefault(); A[el.dataset.a](el.dataset, el); });
@@ -224,6 +231,7 @@ function onBind(e) {
   const ks = el.dataset.bind.split('.'); let o = D.draft;
   for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
   o[ks[ks.length - 1]] = el.type === 'checkbox' ? el.checked : el.value;
+  CB.cascadeKg(D.draft, el.dataset.bind);
   save();
 }
 document.addEventListener('input', onBind);
