@@ -1,6 +1,6 @@
 /* Coach Book offline cache. Bump VERSION when you upload new files. */
-const VERSION = 'coachbook-v1.0';
-const FILES = ['./', 'index.html', 'client.html', 'shared.js', 'styles.css', 'manifest.webmanifest', 'client.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'coachbook-v1.1';
+const FILES = ['./', 'index.html', 'client.html', 'shared.js', 'library.js', 'styles.css', 'manifest.webmanifest', 'client.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

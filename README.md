@@ -56,5 +56,5 @@ Go to **Settings → Back up now** and save the file to Google Drive or email it
 ## Updating the app later
 
 Upload the changed files to the same GitHub repository. Then, in `sw.js`, change
-`VERSION = 'coachbook-v1.0'` to a new number (e.g. `v1.1`) so phones fetch the update.
+`VERSION = 'coachbook-v1.1'` to a new number (e.g. `v1.2`) so phones fetch the update.
 Phones pick up the new version the second time they open the app.

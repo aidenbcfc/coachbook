@@ -19,11 +19,12 @@
 <input type="file" id="photoIn" accept="image/*" hidden>
 <input type="file" id="restoreIn" accept="application/json,.json" hidden>
 <script src="shared.js"></script>
+<script src="library.js"></script>
 <script>
 'use strict';
 const E = CB.esc;
 const $ = s => document.querySelector(s);
-const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill'];
+const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension'];
 
 /* ---------- storage (IndexedDB, all on this phone) ---------- */
 const DB = {
@@ -323,6 +324,14 @@ function blankProg(name) {
   return { id: CB.uid(), name: name || '', weeks: '', start: CB.today(), notes: '', days: [{ id: CB.uid(), name: 'Day A', exercises: [blankEx()] }] };
 }
 function blankEx() { return { id: CB.uid(), name: '', sets: '3', reps: '8', load: '', rest: '', notes: '' }; }
+function libToProg(L) {
+  return { id: CB.uid(), name: L.name, weeks: L.weeks, start: '', notes: L.notes, libId: L.id,
+    days: L.plan.map(([name, exs]) => ({ id: CB.uid(), name, exercises: exs.map(x => ({ id: CB.uid(), name: x[0], sets: x[1], reps: x[2], load: x[3] || '', rest: x[4] || '', notes: x[5] || '' })) })) };
+}
+function libCard(L) {
+  return `<div class="list-item tap" data-a="libOpen" data-lid="${E(L.id)}"><div class="avatar" style="background:var(--accent)">${L.days}</div>
+    <div class="grow"><b>${E(L.name)}</b><div class="small muted">${E(GOALS[L.goal])} · ${E(L.split)} · ${E(L.level)}</div></div><span class="muted">›</span></div>`;
+}
 function copyProg(p) {
   const n = clone(p); n.id = CB.uid(); delete n.sentAt; delete n.sentTs; delete n.updatedTs;
   n.days.forEach(d => { d.id = CB.uid(); d.exercises.forEach(x => x.id = CB.uid()); });
@@ -332,14 +341,14 @@ function copyProg(p) {
 SUB.programme = c => {
   if (!c.programme) {
     return { html: `<div class="card empty"><h3>No programme yet</h3><p>Start from scratch or copy one of your templates.</p>
-      <div class="btns" style="justify-content:center"><button class="btn" data-a="progNew">Start blank</button>${S.templates.length ? `<button class="btn ghost" data-a="progFromTemplate">Use a template</button>` : ''}</div></div>` };
+      <div class="btns" style="justify-content:center"><button class="btn" data-a="progNew">Start blank</button><button class="btn ghost" data-a="progFromTemplate">Use a template</button></div></div>` };
   }
   prog = c.programme;
   bind = { obj: prog, after: () => { prog.updatedTs = Date.now(); save(); } };
   return {
     html: `<div class="btns"><button class="btn wa" data-a="progSend">Send to ${E(first(c.name))}</button>
       <button class="btn ghost sm" data-a="progSaveTemplate">Save as template</button>
-      ${S.templates.length ? `<button class="btn ghost sm" data-a="progFromTemplate">Replace from template</button>` : ''}
+      <button class="btn ghost sm" data-a="progFromTemplate">Replace from template</button>
       <button class="btn danger sm" data-a="progClear">Remove</button></div>
       ${c.programme.sentAt && (c.programme.updatedTs || 0) > (c.programme.sentTs || 0) ? `<div class="card small" style="border-color:#ffd8a8;background:#fff8ef">You've edited this since you last sent it. Send it again so ${E(first(c.name))} gets the changes.</div>` : ''}
       ${progEditorHtml(prog)}`
@@ -449,13 +458,35 @@ V.session = () => {
   };
 };
 
-V.programmes = () => ({
-  title: 'Templates',
-  right: `<button class="btn sm" data-a="tplNew">+ New</button>`,
-  html: `<p class="small muted" style="margin-top:0">Reusable programmes. Copy one onto any client, then tweak it for them.</p>
-    <div class="card">${S.templates.length ? S.templates.map(t => `<div class="list-item tap" data-a="tplOpen" data-tid="${E(t.id)}">
-      <div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days · ${t.days.reduce((a, d) => a + d.exercises.length, 0)} exercises${t.weeks ? ' · ' + E(t.weeks) + ' weeks' : ''}</div></div><span class="muted">›</span></div>`).join('') : '<div class="empty">No templates yet.</div>'}</div>`
-});
+V.programmes = () => {
+  const fd = route.days || 'all', fg = route.goal || 'all';
+  const lib = LIBRARY.filter(L => (fd === 'all' || L.days === +fd) && (fg === 'all' || L.goal === fg));
+  return {
+    title: 'Templates',
+    right: `<button class="btn sm" data-a="tplNew">+ New</button>`,
+    html: `<h3>My templates</h3>
+      <div class="card">${S.templates.length ? S.templates.map(t => `<div class="list-item tap" data-a="tplOpen" data-tid="${E(t.id)}">
+        <div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days · ${t.days.reduce((a, d) => a + d.exercises.length, 0)} exercises${t.weeks ? ' · ' + E(t.weeks) + ' weeks' : ''}</div></div><span class="muted">›</span></div>`).join('') : '<p class="small muted" style="margin:0">Your own templates show here. Copy one from the library below, or tap + New.</p>'}</div>
+      <h3 style="margin-top:18px">Programme library</h3>
+      <div class="seg">${['all', 2, 3, 4, 5, 6].map(d => `<button class="${String(fd) === String(d) ? 'on' : ''}" data-a="libFilter" data-k="days" data-v="${d}">${d === 'all' ? 'Any days' : d + ' days'}</button>`).join('')}</div>
+      <div class="seg">${[['all', 'All goals'], ...Object.entries(GOALS)].map(([k, l]) => `<button class="${fg === k ? 'on' : ''}" data-a="libFilter" data-k="goal" data-v="${k}">${E(l)}</button>`).join('')}</div>
+      <div class="card">${lib.length ? lib.map(libCard).join('') : '<div class="empty">Nothing matches those filters yet.</div>'}</div>`
+  };
+};
+
+V.libview = () => {
+  const L = LIBRARY.find(x => x.id === route.lid);
+  if (!L) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  return {
+    title: L.name, back: true,
+    html: `<div class="btns"><button class="btn" data-a="libGive">Give to a client</button><button class="btn ghost" data-a="libCopy">Copy to my templates</button></div>
+      <div class="card"><div class="btns" style="margin:0 0 8px"><span class="pill acc">${L.days} days a week</span><span class="pill">${E(GOALS[L.goal])}</span><span class="pill">${E(L.split)}</span><span class="pill">${E(L.level)}</span><span class="pill">${E(L.weeks)} weeks</span></div>
+        <p style="white-space:pre-wrap;margin:0" class="small">${E(L.notes)}</p></div>
+      ${L.plan.map(([name, exs]) => `<div class="card"><h3>${E(name)}</h3><table class="t"><tr><th>Exercise</th><th>Sets × reps</th><th>Effort</th><th>Rest</th></tr>
+        ${exs.map(x => `<tr><td><b>${E(x[0])}</b>${x[5] ? `<div class="small muted">${E(x[5])}</div>` : ''}</td><td>${E(x[1])} × ${E(x[2])}</td><td>${E(x[3] || '')}</td><td>${E(x[4] || '')}</td></tr>`).join('')}</table></div>`).join('')}
+      <p class="small muted">Copying makes your own editable version. Change anything you like for each client.</p>`
+  };
+};
 
 V.template = () => {
   const t = S.templates.find(x => x.id === route.tid);
@@ -483,7 +514,7 @@ V.settings = () => {
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.0 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.1 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -619,11 +650,12 @@ A.addClient = () => sheet('New client', `
   });
 
 A.progNew = () => { const c = client(route.id); c.programme = blankProg(); save(); render(); };
-A.progFromTemplate = () => sheet('Use a template', S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join(''));
+A.progFromTemplate = () => sheet('Use a template', (S.templates.length ? '<h3>My templates</h3>' + S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join('') : '') +
+  [2, 3, 4, 5, 6].map(n => `<h3 style="margin-top:16px">${n} days a week</h3>` + LIBRARY.filter(L => L.days === n).map(L => `<div class="list-item tap" data-a="applyTpl" data-lid="${E(L.id)}"><div class="grow"><b>${E(L.name)}</b><div class="small muted">${E(GOALS[L.goal])} · ${E(L.level)}</div></div><span class="muted">›</span></div>`).join('')).join(''));
 A.applyTpl = d => {
-  const c = client(route.id), t = S.templates.find(x => x.id === d.tid);
+  const c = client(route.id);
   if (c.programme && !confirm('Replace ' + first(c.name) + '\'s current programme with this template?')) return;
-  c.programme = copyProg(t); c.programme.start = CB.today(); save(); closeSheets(); swap({ ...route, sub: 'programme' }); toast('Template copied. Tweak it for ' + first(c.name));
+  c.programme = d.lid ? libToProg(LIBRARY.find(x => x.id === d.lid)) : copyProg(S.templates.find(x => x.id === d.tid)); c.programme.start = CB.today(); save(); closeSheets(); swap({ ...route, sub: 'programme' }); toast('Template copied. Tweak it for ' + first(c.name));
 };
 A.progSaveTemplate = () => {
   const c = client(route.id);
@@ -755,6 +787,20 @@ A.clientDelete = async () => {
   if (!confirm(`Delete ${c.name} and all their data? Tip: set them to "Ended" instead to keep their history.`)) return;
   for (const p of c.photos) await DB.del('photos', p.id);
   S.clients = S.clients.filter(x => x.id !== c.id); await saveNow(); go({ tab: 'clients' });
+};
+A.libFilter = d => swap({ ...route, [d.k]: d.v });
+A.libOpen = d => go({ view: 'libview', tab: 'programmes', lid: d.lid });
+A.libCopy = () => { const t = libToProg(LIBRARY.find(x => x.id === route.lid)); S.templates.push(t); save(); swap({ view: 'template', tab: 'programmes', tid: t.id }); toast('Copied to My templates. Edit away.'); };
+A.libGive = () => {
+  const act = S.clients.filter(c => c.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  if (!act.length) return toast('Add a client first');
+  sheet('Give to which client?', act.map(c => `<div class="list-item tap" data-a="libGiveTo" data-id="${c.id}"><div class="avatar">${E(initials(c.name))}</div><div class="grow"><b>${E(c.name)}</b><div class="small muted">${c.programme ? 'Has: ' + E(c.programme.name || 'a programme') : 'No programme yet'}</div></div><span class="muted">›</span></div>`).join(''));
+};
+A.libGiveTo = d => {
+  const c = client(d.id);
+  if (c.programme && !confirm('Replace ' + first(c.name) + '\'s current programme?')) return;
+  c.programme = libToProg(LIBRARY.find(x => x.id === route.lid)); c.programme.start = CB.today(); save();
+  go({ view: 'client', tab: 'clients', id: c.id, sub: 'programme' }); toast('Given to ' + first(c.name) + '. Tweak it, then tap Send.');
 };
 A.tplNew = () => { const t = blankProg('New template'); t.start = ''; S.templates.push(t); save(); go({ view: 'template', tab: 'programmes', tid: t.id }); };
 A.tplOpen = d => go({ view: 'template', tab: 'programmes', tid: d.tid });
