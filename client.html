@@ -8,7 +8,7 @@
 <link rel="manifest" href="client.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.3">
+<link rel="stylesheet" href="styles.css?v=1.4">
 <title>My programme</title>
 <style>
   .printonly { display: none; }
@@ -21,10 +21,10 @@
 <div class="printonly" id="print"></div>
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
-<script src="shared.js?v=1.3"></script>
+<script src="shared.js?v=1.4"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const E = CB.esc, $ = s => document.querySelector(s);
 let D = null;            // { payload, logs, weighins, draft }
 let view = { v: 'workouts' };
@@ -89,12 +89,14 @@ V.workouts = () => {
   }
   const d = p.days.find(x => x.id === dayId), slot = p.id + '|' + wk + '|' + d.id, existing = loggedSlot(wk, d.id);
   const work = workMap();
-  if (!D.draft || D.draft.slot !== slot) {
+  const locked = existing && existing.date < CB.today();
+  if (locked) { if (D.draft && D.draft.slot === slot) { D.draft = null; save(); } }
+  else if (!D.draft || D.draft.slot !== slot) {
     D.draft = existing ? { ...JSON.parse(JSON.stringify(existing)), slot } : { id: CB.uid(), slot, progId: p.id, week: wk, dayId: d.id, title: d.name, date: CB.today(), rpe: '', notes: '',
       exercises: d.ex.map(ex).map(x => CB.makeLogEx(x, work[d.id + '|' + CB.norm(x.name)])) };
     save();
   }
-  const dr = D.draft, u = unsent(), un = u.s.length + u.w.length;
+  const dr = D.draft || existing, u = unsent(), un = u.s.length + u.w.length;
   const weekDone = w => p.days.every(x => loggedSlot(w, x.id));
   return {
     title: coach().business || 'My programme',
@@ -107,15 +109,17 @@ V.workouts = () => {
           <label style="margin:0">Day<select id="selDay">${p.days.map(x => `<option value="${E(x.id)}" ${x.id === d.id ? 'selected' : ''}>${E(x.name)}${loggedSlot(wk, x.id) ? ' ✓' : ''}</option>`).join('')}</select></label></div>
         ${p.notes ? `<details class="small" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Notes from ${E(coach().name || 'your coach')}</summary><p style="white-space:pre-wrap;margin:6px 0 0">${E(p.notes)}</p></details>` : ''}
       </div>
-      <div class="card"><div class="between"><h3 style="margin:0">${E(d.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">✓ Done${existing.sent ? ' · sent' : ''}</span>` : '<span class="pill">To do</span>'}</div>
-        <label style="margin:10px 0 0">Date<input type="date" data-bind="date" value="${E(dr.date)}"></label></div>
-      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
+      <div class="card"><div class="between"><h3 style="margin:0">${E(d.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">${locked ? '🔒' : '✓'} Done${existing.sent ? ' · sent' : ''}</span>` : '<span class="pill">To do</span>'}</div>
+        ${locked ? '' : `<label style="margin:10px 0 0">Date<input type="date" data-bind="date" value="${E(dr.date)}"></label>`}</div>
+      ${locked ? `<div class="card"><p class="small muted" style="margin:0 0 8px">🔒 Finished and locked. Pick the next Week or Day above.</p>
+        <table class="t">${existing.exercises.map(x => `<tr><td><b>${E(x.name)}</b></td><td>${x.sets.map(st => `${E(st.w || 'BW')}×${E(st.r)}`).join(', ')}</td></tr>`).join('')}</table></div>` : `      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
       ${dr.exercises.map((x, xi) => CB.exCard(x, xi, { work: work[d.id + '|' + CB.norm(x.name)] })).join('')}
       <div class="card"><label>How hard was it overall? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
         <label style="margin:0">Notes for ${E(coach().name || 'your coach')}<textarea data-bind="notes" placeholder="Anything hurt? Felt strong?">${E(dr.notes)}</textarea></label></div>
       ${existing ? `<button class="btn ghost wide" data-a="delLog" data-id="${E(existing.id)}">Delete this workout</button>` : (draftDirty() ? `<button class="btn ghost wide" data-a="discard">Clear this workout</button>` : '')}
+`}
       <div class="btns no-print"><button class="btn ghost sm" data-a="print">Print / save PDF</button></div>`,
-    fab: `<button class="btn" data-a="finish">${existing ? 'Update workout' : 'Finish workout'}</button>`,
+    fab: locked ? '' : `<button class="btn" data-a="finish">${existing ? 'Update workout' : 'Finish workout'}</button>`,
     after() {
       const leave = () => !(draftDirty() && !existing) || confirm('You have unsaved sets. Leave this workout?');
       $('#selWeek').addEventListener('change', e => { if (!leave()) { e.target.value = wk; return; } D.draft = null; view = { v: 'workouts', week: +e.target.value, day: d.id }; history.replaceState(view, ''); render(); });
@@ -186,6 +190,7 @@ A.finish = () => {
   const i = D.logs.findIndex(l => l.id === log.id);
   if (i >= 0) D.logs[i] = log; else D.logs.push(log);
   D.draft = { ...JSON.parse(JSON.stringify(log)), slot: dr.slot }; save();
+  view = { v: 'workouts', week: log.week, day: log.dayId }; history.replaceState(view, '');
   const prs = CB.prs(D.logs).events.filter(e => e.sid === log.id);
   toast(prs.length ? `🏆 New PR${prs.length > 1 ? 's' : ''}: ${prs.map(e => e.name).join(', ')}` : 'Workout saved 💪');
   render();

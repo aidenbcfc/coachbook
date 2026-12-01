@@ -23,8 +23,8 @@ Nothing is uploaded anywhere.
 
 ## 3. Daily use
 
-- **Clients → + Add**: add a client and (optionally) their package, e.g. 10 sessions for £250.
-- **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. "Edit programme" changes exercises; switching programme keeps the old one in the dropdown.
+- **Clients → + Add**: the set-up page records their goals, training days, PT sessions per week, experience and health. Save it and you get the 3 best-matching programmes, already adjusted for any injuries. If you tick a condition marked for GP clearance, get sign-off before starting.
+- **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. Once a session is logged, the programme is locked for the rest of that day. Finished days lock from the next day (you can unlock one to fix a mistake). "Edit programme" changes exercises; switching programme keeps the old one in the dropdown.
 - **Send to client**: sends a WhatsApp link with their programme.
 
 ### What the client does

@@ -1,6 +1,6 @@
 /* Coach Book — helpers shared by the coach app (index.html) and the client page (client.html) */
 const CB = {
-  VERSION: '1.3',
+  VERSION: '1.4',
   esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },

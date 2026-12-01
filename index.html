@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.3">
+<link rel="stylesheet" href="styles.css?v=1.4">
 <title>Coach Book</title>
 </head>
 <body>
@@ -18,14 +18,14 @@
 <datalist id="exlist"></datalist>
 <input type="file" id="photoIn" accept="image/*" hidden>
 <input type="file" id="restoreIn" accept="application/json,.json" hidden>
-<script src="shared.js?v=1.3"></script>
-<script src="library.js?v=1.3"></script>
+<script src="shared.js?v=1.4"></script>
+<script src="library.js?v=1.4"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const E = CB.esc;
 const $ = s => document.querySelector(s);
-const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension'];
+const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension','Box Squat','Landmine Press'];
 
 /* ---------- storage (IndexedDB, all on this phone) ---------- */
 const DB = {
@@ -275,8 +275,12 @@ SUB.overview = c => {
       <div class="card"><div class="lbl">Weight</div><div class="big">${lastW ? lastW.y : '–'}</div><div class="small muted">${lastW ? 'kg · ' + E(CB.fmtDate(lastW.x)) : 'no weigh-ins'}</div></div>
     </div>
     <div class="btns"><button class="btn" data-a="startSession" data-id="${c.id}">+ Log session</button>
-      ${c.programme ? `<button class="btn ghost" data-a="progSend">Send programme</button>` : `<button class="btn ghost" data-a="sub" data-sub="training">Choose programme</button>`}</div>
-    ${c.goal || c.health ? `<div class="card">${c.goal ? `<div><span class="muted small">Goal</span><div><b>${E(c.goal)}</b></div></div>` : ''}${c.health ? `<div style="margin-top:8px"><span class="muted small">Injuries / health</span><div>${E(c.health)}</div></div>` : ''}</div>` : ''}
+      ${c.programme ? `<button class="btn ghost" data-a="progSend">Send programme</button>` : `<button class="btn ghost" data-a="recommend">Recommended programmes</button>`}</div>
+    <div class="card tap" data-a="sub" data-sub="details"><div class="between"><h3 style="margin:0">Profile</h3><span class="small muted">Edit ›</span></div>
+      <p style="margin:6px 0 0"><b>${(c.goals || []).map(g => E(GOALS[g])).join(', ') || 'No goals set'}</b>${c.goal ? ` · <span class="muted">${E(c.goal)}</span>` : ''}</p>
+      <p class="small" style="margin:4px 0 0">${c.daysPerWeek ? c.daysPerWeek + ' days a week' : 'Training days not set'} · ${c.ptPerWeek || 0} PT a week${c.level ? ' · ' + E(c.level) : ''}</p>
+      ${(c.conditions || []).length || c.health ? `<p class="small" style="margin:6px 0 0;color:var(--bad)">⚕ ${(c.conditions || []).map(k => E(COND[k] ? COND[k].label : k)).join(', ')}${c.health ? `${(c.conditions || []).length ? ' · ' : ''}${E(c.health)}` : ''}</p>` : ''}
+      ${(c.conditions || []).some(k => COND[k] && COND[k].clearance) ? '<p class="small" style="margin:4px 0 0"><b>GP clearance advised before training.</b></p>' : ''}</div>
     <div class="card"><div class="between"><h3 style="margin:0">Programme</h3>${c.programme ? `<span class="pill ${c.programme.sentAt ? 'good' : 'warn'}">${c.programme.sentAt ? 'Sent ' + E(CB.fmtDate(c.programme.sentAt)) : 'Not sent'}</span>` : ''}</div>
       <p class="small muted" style="margin:6px 0 0">${c.programme ? `<b style="color:var(--ink)">${E(c.programme.name || 'Untitled')}</b> · ${c.programme.days.length} day${c.programme.days.length === 1 ? '' : 's'}${c.programme.weeks ? ' · ' + E(c.programme.weeks) + ' weeks' : ''}` : 'No programme yet.'}</p></div>
     <div class="card"><div class="between"><h3 style="margin:0">Strength</h3>${lifts.length ? `<select id="liftSel" style="width:auto;margin:0;padding:6px 8px;font-size:14px">${lifts.map(l => `<option value="${E(CB.norm(l.name))}" ${CB.norm(l.name) === lift ? 'selected' : ''}>${E(l.name)}</option>`).join('')}</select>` : ''}</div>
@@ -360,6 +364,12 @@ function newDraft(c, p, day, wk) {
 }
 function draftDirty() { return draft && draft.exercises.some(x => x.sets.some(s => s.done || CB.num(s.r) > 0)); }
 
+function lockedHtml(c, s, slot) {
+  return `<div class="card"><p class="small muted" style="margin:0 0 8px">🔒 This day is complete and locked. Change the Week or Day above to keep going.</p>
+    <table class="t">${s.exercises.map(x => `<tr><td><b>${E(x.name)}</b>${x.target ? `<div class="small muted">${E(x.target)}</div>` : ''}</td><td>${x.sets.map(st => `${E(st.w || 'BW')}×${E(st.r)}${st.e !== '' && st.e != null ? ` <span class="muted">@${E(st.e)}</span>` : ''}`).join('<br>')}</td></tr>`).join('')}</table>
+    ${s.notes ? `<p class="small" style="margin:8px 0 0">${E(s.notes)}</p>` : ''}
+    <button class="btn ghost sm" style="margin-top:10px" data-a="unlockDay" data-slot="${E(slot)}">Unlock to correct a mistake</button></div>`;
+}
 SUB.training = c => {
   const hist = [...c.sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
   const histHtml = `<details class="card" style="margin-top:12px"><summary style="font-weight:800;cursor:pointer">All sessions (${hist.length})</summary>
@@ -368,7 +378,7 @@ SUB.training = c => {
   const markSeen = () => { let ch = false; c.sessions.forEach(x => { if (x.source === 'client' && !x.seen) { x.seen = true; ch = true; } }); if (ch) save(); };
   if (!c.programme || !c.programme.days.length) {
     return { html: `<div class="card empty"><h3>No programme yet</h3><p>Pick one from the library or your templates, or build one from scratch.</p>
-      <div class="btns" style="justify-content:center"><button class="btn" data-a="progFromTemplate">Choose a programme</button><button class="btn ghost" data-a="progNew">Start blank</button></div></div>${histHtml}`, after: markSeen };
+      <div class="btns" style="justify-content:center"><button class="btn" data-a="recommend">Recommended for ${E(first(c.name))}</button><button class="btn ghost" data-a="progFromTemplate">All programmes</button></div></div>${histHtml}`, after: markSeen };
   }
   const p = c.programme, nW = progWeeks(c, p);
   let wk = +route.week || 0, dayId = route.day;
@@ -376,42 +386,49 @@ SUB.training = c => {
   const day = p.days.find(d => d.id === dayId);
   const slot = p.id + '|' + wk + '|' + day.id;
   const existing = loggedSlot(c, p, wk, day.id);
-  if (!draft || draft.slot !== slot) {
+  const lockedProg = c.sessions.some(x => x.date === CB.today() && x.progId === p.id);
+  const lockedPast = existing && existing.date < CB.today() && route.unlock !== slot;
+  if (lockedPast) draft = null;
+  else if (!draft || draft.slot !== slot) {
     let saved = null; try { saved = JSON.parse(localStorage.getItem('cb_draft') || 'null'); } catch (e) {}
     if (existing) draft = { ...clone(existing), slot };
     else if (saved && saved.slot === slot) draft = saved;
     else draft = newDraft(c, p, day, wk);
   }
-  const d = draft, pk = pkg(c);
+  const d = draft || existing, pk = pkg(c);
   const work = CB.workMap(p, c.sessions.filter(x => x.id !== d.id));
-  bind = { obj: d, after: () => { try { localStorage.setItem('cb_draft', JSON.stringify(d)); } catch (e) {} } };
+  if (!lockedPast) bind = { obj: d, after: () => { try { localStorage.setItem('cb_draft', JSON.stringify(d)); } catch (e) {} } };
+  const ws = weekStart(), ptWeek = c.sessions.filter(x => x.counts && x.date >= ws).length;
   const weekDone = w => p.days.every(x => loggedSlot(c, p, w, x.id));
   const progs = [p, ...c.oldProgs];
   return {
     html: `<div class="card">
-        <label>Programme<select id="selProg">${progs.map((x, i) => `<option value="${E(x.id)}" ${i === 0 ? 'selected' : ''}>${E(x.name || 'Untitled')}${i ? ' (previous)' : ''}</option>`).join('')}<option value="__new">＋ Add a new programme…</option></select></label>
+        <label>Programme${lockedProg ? ' 🔒' : ''}<select id="selProg" ${lockedProg ? 'disabled' : ''}>${progs.map((x, i) => `<option value="${E(x.id)}" ${i === 0 ? 'selected' : ''}>${E(x.name || 'Untitled')}${i ? ' (previous)' : ''}</option>`).join('')}<option value="__new">＋ Add a new programme…</option></select></label>
         <div class="grid2"><label style="margin:0">Week<select id="selWeek">${Array.from({ length: nW }, (_, i) => i + 1).map(w => `<option value="${w}" ${w === wk ? 'selected' : ''}>Week ${w}${weekDone(w) ? ' ✓' : ''}</option>`).join('')}</select></label>
           <label style="margin:0">Day<select id="selDay">${p.days.map(x => `<option value="${E(x.id)}" ${x.id === day.id ? 'selected' : ''}>${E(x.name)}${loggedSlot(c, p, wk, x.id) ? ' ✓' : ''}</option>`).join('')}</select></label></div>
         <div class="btns" style="margin-bottom:0"><button class="btn ghost sm" data-a="progEdit">Edit programme</button><button class="btn wa sm" data-a="progSend">Send to ${E(first(c.name))}</button></div>
+        ${lockedProg ? `<p class="small muted" style="margin:8px 0 0">🔒 Programme locked for today because a session's been logged. You can change it from tomorrow.</p>` : ''}
+        ${c.ptPerWeek ? `<p class="small" style="margin:8px 0 0">PT this week: <b>${ptWeek} of ${c.ptPerWeek}</b></p>` : ''}
         ${p.sentAt && (p.updatedTs || 0) > (p.sentTs || 0) ? `<p class="small" style="margin:8px 0 0;color:var(--warn)">Edited since you last sent it. Send again so ${E(first(c.name))} gets the changes.</p>` : ''}
       </div>
       <div class="card">
-        <div class="between"><h3 style="margin:0">${E(day.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">✓ Logged${existing.source === 'client' ? ' by ' + E(first(c.name)) : ''}</span>` : '<span class="pill">Not logged</span>'}</div>
-        <div class="grid2" style="margin-top:10px"><label style="margin:0">Date<input type="date" data-bind="date" value="${E(d.date)}"></label>
-          ${d.source === 'client' ? '<span></span>' : `<label class="check" style="margin:18px 0 0"><input type="checkbox" data-bind="counts" ${d.counts ? 'checked' : ''}> PT session${pk.bought ? ` (${pk.left} left)` : ''}</label>`}</div>
+        <div class="between"><h3 style="margin:0">${E(day.name)} · Week ${wk}</h3>${existing ? `<span class="pill good">${lockedPast ? '🔒 ' : '✓ '}Logged${existing.source === 'client' ? ' by ' + E(first(c.name)) : ''}</span>` : '<span class="pill">Not logged</span>'}</div>
+        <div class="grid2" style="margin-top:10px"><label style="margin:0">Date<input type="date" data-bind="date" value="${E(d.date)}" ${lockedPast ? 'disabled' : ''}></label>
+          ${d.source === 'client' ? '<span></span>' : `<label class="check" style="margin:18px 0 0"><input type="checkbox" data-bind="counts" ${d.counts ? 'checked' : ''} ${lockedPast ? 'disabled' : ''}> PT session${pk.bought ? ` (${pk.left} left)` : ''}</label>`}</div>
       </div>
-      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
+${lockedPast ? lockedHtml(c, d, slot) : `      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
       ${d.exercises.map((x, xi) => CB.exCard(x, xi, { work: x.spec ? work[day.id + '|' + CB.norm(x.name)] : null, editName: !x.spec, canDelete: true })).join('')}
       <button class="btn ghost wide" data-a="sexAdd">+ Exercise</button>
       <div class="card" style="margin-top:12px"><label style="margin:0">Session notes<textarea data-bind="notes">${E(d.notes || '')}</textarea></label></div>
       ${existing ? `<button class="btn danger wide" data-a="sessionDelete">Delete this session</button>` : ''}
+`}
       ${histHtml}`,
-    fab: `<button class="btn" data-a="sessionSave">${existing ? 'Update session' : 'Save session'}</button>`,
+    fab: lockedPast ? '' : `<button class="btn" data-a="sessionSave">${existing ? 'Update session' : 'Save session'}</button>`,
     after() {
       markSeen();
       const leave = () => !(draftDirty() && !existing) || confirm('You have unsaved sets on this day. Leave without saving?');
-      $('#selWeek').addEventListener('change', e => { if (!leave()) { e.target.value = wk; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: +e.target.value, day: day.id }); });
-      $('#selDay').addEventListener('change', e => { if (!leave()) { e.target.value = day.id; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: wk, day: e.target.value }); });
+      $('#selWeek').addEventListener('change', e => { if (!leave()) { e.target.value = wk; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: +e.target.value, day: day.id, unlock: '' }); });
+      $('#selDay').addEventListener('change', e => { if (!leave()) { e.target.value = day.id; return; } localStorage.removeItem('cb_draft'); draft = null; swap({ ...route, week: wk, day: e.target.value, unlock: '' }); });
       $('#selProg').addEventListener('change', e => {
         const v = e.target.value; e.target.value = p.id;
         if (v === '__new') return A.progFromTemplate();
@@ -469,16 +486,12 @@ SUB.money = c => {
 SUB.details = c => {
   bind = { obj: c, after: el => { save(); if (el && el.dataset.bind === 'name') $('#top h1').textContent = c.name; } };
   return {
-    html: `<div class="card">
-      <label>Full name<input data-bind="name" value="${E(c.name)}"></label>
-      <div class="grid2"><label>Phone<input type="tel" data-bind="phone" value="${E(c.phone || '')}" placeholder="07…"></label>
-        <label>Email<input type="email" data-bind="email" value="${E(c.email || '')}"></label></div>
-      <label>Goal<input data-bind="goal" value="${E(c.goal || '')}" placeholder="e.g. Lose 6kg by summer"></label>
+    html: `<div class="btns"><button class="btn" data-a="recommend">See recommended programmes</button></div>
+    ${setupFormHtml(c, false)}
+    <div class="card"><h3>Admin</h3>
       <div class="grid2"><label>Started<input type="date" data-bind="start" value="${E(c.start || '')}"></label>
         <label>Status<select data-bind="status">${['active', 'paused', 'ended'].map(s => `<option ${c.status === s ? 'selected' : ''} value="${s}">${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select></label></div>
-      <label>Injuries / health notes<textarea data-bind="health" placeholder="Stays private. Never sent to the client link.">${E(c.health || '')}</textarea></label>
-      <label style="margin:0">Private notes<textarea data-bind="notes">${E(c.notes || '')}</textarea></label>
-    </div>
+      <label style="margin:0">Private notes<textarea data-bind="notes">${E(c.notes || '')}</textarea></label></div>
     <button class="btn danger wide" data-a="clientDelete">Delete client</button>`
   };
 };
@@ -574,7 +587,7 @@ V.settings = () => {
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.3 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.4 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -696,34 +709,189 @@ $('#restoreIn').addEventListener('change', async e => {
 
 /* ---------- actions ---------- */
 const A = {};
+/* ---------- client set-up + programme recommendations ---------- */
+const GOAL_KEYS = ['muscle', 'glutes', 'fatloss', 'strength', 'general'];
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+// Health flags: exercise swaps (regex on exercise name -> safer swap), notes, and whether GP clearance is advised (PAR-Q style)
+const CONDITIONS = [
+  { k: 'back', label: 'Lower back pain', note: 'Brace well, no grinding reps, stop if pain goes above 3/10.',
+    swaps: [[/^(deadlift|sumo deadlift)$/, 'Trap Bar Deadlift'], [/^back squat$/, 'Leg Press'], [/^front squat$/, 'Goblet Squat'], [/^barbell row$/, 'Seated Cable Row'], [/^romanian deadlift$/, 'Hip Thrust']] },
+  { k: 'knee', label: 'Knee pain / injury', note: 'Pain-free range only. Control the lowering.',
+    swaps: [[/^(back squat|front squat)$/, 'Box Squat'], [/^(walking lunge|reverse lunge|bulgarian split squat)$/, 'Step-up'], [/^leg extension$/, 'Leg Curl'], [/^sled push$/, 'Rowing Machine']] },
+  { k: 'shoulder', label: 'Shoulder pain / injury', note: 'No pain under load. Neutral grips where possible.',
+    swaps: [[/^(overhead press|dumbbell shoulder press)$/, 'Landmine Press'], [/^dips$/, 'Tricep Pushdown'], [/^(bench press|incline bench press)$/, 'Dumbbell Bench Press'], [/^(pull-up|chin-up)$/, 'Lat Pulldown'], [/^skull crusher$/, 'Tricep Pushdown']] },
+  { k: 'wrist', label: 'Wrist / elbow pain', note: 'Use neutral grips and straps if needed.',
+    swaps: [[/^skull crusher$/, 'Tricep Pushdown'], [/^barbell curl$/, 'Hammer Curl'], [/^close-grip bench press$/, 'Tricep Pushdown'], [/^push-up$/, 'Dumbbell Bench Press']] },
+  { k: 'hip', label: 'Hip pain', note: 'Avoid deep end-range positions that pinch.',
+    swaps: [[/^bulgarian split squat$/, 'Leg Press'], [/^sumo deadlift$/, 'Trap Bar Deadlift'], [/^(walking lunge|reverse lunge)$/, 'Step-up']] },
+  { k: 'bp', label: 'High blood pressure', note: 'No max efforts or breath-holding. Keep 2+ reps in reserve.', cap: true },
+  { k: 'diabetes', label: 'Diabetes', note: 'Keep fast-acting carbs on hand and check blood sugar around sessions.' },
+  { k: 'asthma', label: 'Asthma', note: 'Inhaler at every session. Build up conditioning gradually.' },
+  { k: 'heart', label: 'Heart condition, chest pain or fainting', clearance: true, cap: true },
+  { k: 'pregnant', label: 'Pregnant or given birth in the last 12 months', clearance: true, cap: true, note: 'Follow their midwife or GP\'s guidance.' },
+  { k: 'surgery', label: 'Surgery or major injury in the last 6 months', clearance: true },
+  { k: 'meds', label: 'Medication that affects exercise', clearance: true }
+];
+const COND = Object.fromEntries(CONDITIONS.map(x => [x.k, x]));
+
+function profileOf(c) {
+  return { goals: c.goals || [], days: c.daysPerWeek || 0, pt: c.ptPerWeek || 0, level: c.level || '', conds: c.conditions || [] };
+}
+// Swap exercises for health flags; returns list of changes
+function adjustProg(p, conds) {
+  const changes = [];
+  const flags = conds.map(k => COND[k]).filter(Boolean);
+  p.days.forEach(d => d.exercises.forEach(x => {
+    for (const f of flags) for (const [re, to] of (f.swaps || [])) if (re.test(CB.norm(x.name))) {
+      changes.push({ from: x.name, to, why: f.label }); x.notes = `Swapped from ${x.name} (${f.label.toLowerCase()})` + (x.notes ? '. ' + x.notes : ''); x.name = to; return;
+    }
+    if (flags.some(f => f.cap)) {
+      const before = x.load;
+      x.load = String(x.load || '').replace(/RIR\s*0(\s*-\s*1)?|RIR\s*1(\s*-\s*2)?|RIR\s*1\b/gi, 'RIR 2').replace(/RPE\s*(8|9|10)(\s*-\s*\d+)?/gi, 'RPE 7').replace(/to failure/gi, 'RIR 2');
+      if (x.load !== before) changes.push({ from: `${x.name} at ${before}`, to: x.load, why: 'effort capped' });
+    }
+  }));
+  const notes = flags.filter(f => f.note).map(f => `• ${f.label}: ${f.note}`);
+  if (notes.length) p.notes = `Health notes:\n${notes.join('\n')}\n\n${p.notes || ''}`;
+  return changes;
+}
+function levelNum(s) { s = String(s || ''); if (/all levels/i.test(s)) return null; const m = { beginner: 0, intermediate: 1, advanced: 2 }; const ks = (s.toLowerCase().match(/beginner|intermediate|advanced/g) || []).map(k => m[k]); return ks.length ? ks.reduce((a, b) => a + b, 0) / ks.length : null; }
+function recommend(c) {
+  const pr = profileOf(c), goal = pr.goals[0] || 'general', lv = LEVELS.indexOf(pr.level);
+  return LIBRARY.map(L => {
+    let score = 0; const why = [];
+    if (L.goal === goal) { score += 65; why.push(`Built for ${GOALS[goal].toLowerCase()}`); }
+    else if (pr.goals.includes(L.goal)) { score += 25; why.push(`Matches their ${GOALS[L.goal].toLowerCase()} goal`); }
+    else if ((goal === 'muscle' && L.goal === 'strength') || (goal === 'strength' && L.goal === 'muscle') || (goal === 'general' && (L.goal === 'fatloss' || L.split === 'Full body'))) score += 15;
+    if (pr.days) {
+      const diff = L.days - pr.days;
+      if (diff === 0) { score += 40; why.push(`${L.days} days a week, exactly what they can do`); }
+      else if (diff > 0) score -= 45 * diff;
+      else { score += 20 - 8 * -diff; why.push(`${L.days} days a week (they can do ${pr.days}, leaves room for cardio or rest)`); }
+    }
+    const ln = levelNum(L.level);
+    if (lv >= 0 && ln !== null) { const dd = Math.abs(ln - lv); score -= dd * 18; if (dd <= 0.5) why.push(`Suits a ${LEVELS[lv].toLowerCase()}`); else why.push(ln > lv ? `⚠ Rated ${L.level.toLowerCase()}: start lighter (an extra rep or two in reserve) for the first few weeks` : `⚠ Rated ${L.level.toLowerCase()}: may be too easy, add sets once they're settled`); }
+    else if (ln === null) why.push('Suits any level');
+    const test = libToProg(L); const changes = adjustProg(test, pr.conds);
+    score -= changes.filter(x => x.why !== 'effort capped').length;
+    return { L, score, why, changes };
+  }).sort((a, b) => b.score - a.score);
+}
+function ptSplit(c, days) {
+  const pr = profileOf(c); if (!pr.pt) return 'All sessions on their own using the client link.';
+  const withYou = Math.min(pr.pt, days); const solo = days - withYou;
+  return `${withYou} session${withYou > 1 ? 's' : ''} a week with you${solo ? `, ${solo} on their own using the client link` : ''}.`;
+}
+function canChangeProg(c) {
+  if (c && c.programme && c.sessions.some(s => s.date === CB.today() && s.progId === c.programme.id)) {
+    toast(`Programme locked for today because a session's been logged. You can change it from tomorrow.`); return false;
+  }
+  return true;
+}
+
+let setupDraft = null;
+function setupTarget() { return route.view === 'setup' ? setupDraft : client(route.id); }
+function chips(action, items, isOn) {
+  return `<div class="btns" style="margin:4px 0 12px">${items.map(([v, l]) => `<button type="button" class="btn sm ${isOn(v) ? '' : 'ghost'}" data-a="${action}" data-v="${E(v)}">${E(l)}</button>`).join('')}</div>`;
+}
+function setupFormHtml(c, isNew) {
+  const pr = profileOf(c);
+  return `<div class="card"><h3>About them</h3>
+      <label>Full name<input data-bind="name" value="${E(c.name || '')}" autocomplete="off"></label>
+      <div class="grid2"><label>Phone (WhatsApp)<input type="tel" data-bind="phone" value="${E(c.phone || '')}" placeholder="07…"></label>
+        <label>Email<input type="email" data-bind="email" value="${E(c.email || '')}"></label></div></div>
+    <div class="card"><h3>Goals</h3><p class="small muted" style="margin:0">Tap all that apply. The first one you pick is their main goal.</p>
+      ${chips('setGoal', GOAL_KEYS.map(k => [k, (pr.goals[0] === k ? '★ ' : '') + GOALS[k]]), v => pr.goals.includes(v))}
+      <label style="margin:0">Goal in their words<input data-bind="goal" value="${E(c.goal || '')}" placeholder="e.g. Lose 6kg for my wedding in June"></label></div>
+    <div class="card"><h3>Availability</h3>
+      <span class="small muted" style="font-weight:750">Training days per week</span>${chips('setDays', [1, 2, 3, 4, 5, 6].map(n => [n, n]), v => pr.days === +v)}
+      <span class="small muted" style="font-weight:750">PT sessions per week with you</span>${chips('setPt', [0, 1, 2, 3, 4, 5].map(n => [n, n]), v => pr.pt === +v)}
+      <span class="small muted" style="font-weight:750">Training experience</span>${chips('setLevel', LEVELS.map(l => [l, l]), v => pr.level === v)}</div>
+    <div class="card"><h3>Health</h3><p class="small muted" style="margin:0 0 4px">Private. Never sent to the client link. Ask before every new programme.</p>
+      ${chips('setCond', [['none', 'None'], ...CONDITIONS.map(x => [x.k, x.label])], v => v === 'none' ? (c.healthChecked && !pr.conds.length) : pr.conds.includes(v))}
+      ${pr.conds.some(k => COND[k] && COND[k].clearance) ? `<div class="card small" style="background:#fff4f4;border-color:#f3c9c9;margin:0 0 10px">⚠️ Get written clearance from their GP before starting, and keep it on file.</div>` : ''}
+      <label style="margin:0">Details (injuries, medication, anything else)<textarea data-bind="health" placeholder="e.g. Left knee ACL repair 2021, fine now but avoid deep lunges">${E(c.health || '')}</textarea></label></div>
+    ${isNew ? `<div class="card"><h3>Package (optional)</h3><div class="grid2"><label style="margin:0">Sessions bought<input inputmode="numeric" data-bind="_pkgSessions" value="${E(c._pkgSessions || '')}"></label><label style="margin:0">Price £<input inputmode="decimal" data-bind="_pkgPrice" value="${E(c._pkgPrice || '')}"></label></div></div>` : ''}`;
+}
+V.setup = () => {
+  if (!setupDraft) setupDraft = { name: '', phone: '', email: '', goal: '', goals: [], daysPerWeek: 0, ptPerWeek: 0, level: '', conditions: [], health: '', healthChecked: false };
+  bind = { obj: setupDraft, after: () => {} };
+  return { title: 'New client', back: true, html: setupFormHtml(setupDraft, true),
+    fab: `<button class="btn" data-a="setupSave">Save & see recommended programmes</button>` };
+};
+V.recommend = () => {
+  const c = client(route.id);
+  if (!c) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  const pr = profileOf(c), recs = recommend(c).slice(0, 3);
+  const clear = pr.conds.filter(k => COND[k] && COND[k].clearance).map(k => COND[k].label);
+  const missing = [!pr.goals.length && 'goal', !pr.days && 'training days', !pr.level && 'experience'].filter(Boolean);
+  return {
+    title: 'Recommended', back: true,
+    html: `<div class="card"><div class="between"><h3 style="margin:0">${E(c.name)}</h3><button class="btn ghost sm" data-a="editSetup">Edit set-up</button></div>
+        <p class="small" style="margin:6px 0 0">${pr.goals.map(g => E(GOALS[g])).join(', ') || 'No goal set'} · ${pr.days || '?'} days a week · ${pr.pt} PT a week · ${E(pr.level || 'level not set')}</p>
+        ${pr.conds.length ? `<p class="small muted" style="margin:4px 0 0">Health: ${pr.conds.map(k => E(COND[k] ? COND[k].label : k)).join(', ')}</p>` : ''}</div>
+      ${missing.length ? `<div class="card small" style="background:#fff8ef;border-color:#ffd8a8">Add their ${missing.join(', ')} for a better match.</div>` : ''}
+      ${clear.length ? `<div class="card small" style="background:#fff4f4;border-color:#f3c9c9">⚠️ <b>GP clearance advised</b> before starting (${E(clear.join(', '))}). The programmes below are still adjusted, but get sign-off first.</div>` : ''}
+      ${recs.map((r, i) => `<div class="card" ${i === 0 ? 'style="border:2px solid var(--accent)"' : ''}>
+        ${i === 0 ? '<span class="pill acc" style="margin-bottom:6px">Best match</span>' : ''}
+        <h3 style="margin:4px 0 6px">${E(r.L.name)}</h3>
+        <div class="btns" style="margin:0 0 8px"><span class="pill">${r.L.days} days</span><span class="pill">${E(GOALS[r.L.goal])}</span><span class="pill">${E(r.L.level)}</span><span class="pill">${E(r.L.weeks)} weeks</span></div>
+        ${r.why.length ? `<ul class="small" style="margin:0 0 8px;padding-left:18px">${r.why.map(w => `<li>${E(w)}</li>`).join('')}</ul>` : ''}
+        <p class="small" style="margin:0 0 8px"><b>PT split:</b> ${E(ptSplit(c, r.L.days))}</p>
+        ${r.changes.length ? `<details class="small"><summary style="font-weight:800;cursor:pointer">${r.changes.length} health adjustment${r.changes.length > 1 ? 's' : ''} made</summary><ul style="margin:6px 0 0;padding-left:18px">${r.changes.map(x => `<li>${E(x.from)} → <b>${E(x.to)}</b> <span class="muted">(${E(x.why)})</span></li>`).join('')}</ul></details>` : ''}
+        <div class="btns" style="margin-bottom:0"><button class="btn" data-a="recUse" data-lid="${E(r.L.id)}">Use this programme</button><button class="btn ghost sm" data-a="libOpen" data-lid="${E(r.L.id)}">Preview</button></div>
+      </div>`).join('')}
+      <button class="btn ghost wide" data-a="progFromTemplate">See every programme instead</button>
+      <p class="small muted">Recommendations are a starting point. Use your judgement, and adjust anything in Edit programme.</p>`
+  };
+};
+A.setGoal = d => { const c = setupTarget(); c.goals = c.goals || []; const i = c.goals.indexOf(d.v); if (i >= 0) c.goals.splice(i, 1); else c.goals.push(d.v); if (c !== setupDraft) save(); render(); };
+A.setDays = d => { const c = setupTarget(); c.daysPerWeek = +d.v; if ((c.ptPerWeek || 0) > c.daysPerWeek) c.ptPerWeek = c.daysPerWeek; if (c !== setupDraft) save(); render(); };
+A.setPt = d => { const c = setupTarget(); c.ptPerWeek = +d.v; if (c.daysPerWeek && c.ptPerWeek > c.daysPerWeek) { c.daysPerWeek = c.ptPerWeek; toast('Training days raised to match PT sessions'); } if (c !== setupDraft) save(); render(); };
+A.setLevel = d => { const c = setupTarget(); c.level = d.v; if (c !== setupDraft) save(); render(); };
+A.setCond = d => {
+  const c = setupTarget(); c.conditions = c.conditions || []; c.healthChecked = true;
+  if (d.v === 'none') c.conditions = [];
+  else { const i = c.conditions.indexOf(d.v); if (i >= 0) c.conditions.splice(i, 1); else c.conditions.push(d.v); }
+  if (c !== setupDraft) save(); render();
+};
+A.setupSave = () => {
+  const f = setupDraft;
+  if (!f.name.trim()) { toast('Add their name'); return; }
+  if (!f.healthChecked) { toast('Tick their health conditions, or "None"'); return; }
+  const c = fixClient({ id: CB.uid(), name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), goal: f.goal.trim(), goals: f.goals, daysPerWeek: f.daysPerWeek, ptPerWeek: f.ptPerWeek,
+    level: f.level, conditions: f.conditions, healthChecked: true, health: f.health.trim(), start: CB.today(), status: 'active' });
+  if (CB.num(f._pkgSessions) || CB.num(f._pkgPrice)) c.packages.push({ id: CB.uid(), date: CB.today(), name: 'Starting package', sessions: CB.num(f._pkgSessions), price: CB.num(f._pkgPrice) });
+  S.clients.push(c); save(); setupDraft = null;
+  route = { view: 'client', tab: 'clients', id: c.id, sub: 'overview' }; history.replaceState(route, '');
+  go({ view: 'recommend', tab: 'clients', id: c.id });
+};
+A.recommend = () => go({ view: 'recommend', tab: 'clients', id: route.id });
+A.editSetup = () => go({ view: 'client', tab: 'clients', id: route.id, sub: 'details' });
+A.recUse = d => {
+  const c = client(route.id); if (!canChangeProg(c)) return;
+  const np = libToProg(LIBRARY.find(x => x.id === d.lid)); const ch = adjustProg(np, profileOf(c).conds);
+  setProgramme(c, np);
+  route = { view: 'client', tab: 'clients', id: c.id, sub: 'training' }; history.replaceState(route, ''); render(); window.scrollTo(0, 0);
+  toast(`Programme set${ch.length ? ` with ${ch.length} health adjustment${ch.length > 1 ? 's' : ''}` : ''}. Tap Send when ready.`);
+};
 A.tab = d => go({ tab: d.t });
 A.reload = () => location.reload();
 A.back = () => history.back();
 A.filter = d => swap({ ...route, filter: d.f });
 A.openClient = d => go({ view: 'client', tab: 'clients', id: d.id, sub: d.sub || 'overview' });
 A.sub = d => swap({ ...route, sub: d.sub });
-A.addClient = () => sheet('New client', `
-  <label>Full name<input name="name" required autocomplete="off"></label>
-  <label>Phone (for WhatsApp)<input name="phone" type="tel" placeholder="07…"></label>
-  <label>Goal<input name="goal" placeholder="e.g. First pull-up, lose 5kg"></label>
-  <div class="grid2"><label>Sessions in package<input name="sessions" inputmode="numeric" placeholder="optional"></label><label>Package price £<input name="price" inputmode="decimal" placeholder="optional"></label></div>`,
-  'Add client', f => {
-    if (!f.name.trim()) { toast('Add a name'); return false; }
-    const c = fixClient({ id: CB.uid(), name: f.name.trim(), phone: f.phone.trim(), goal: f.goal.trim(), start: CB.today(), status: 'active' });
-    if (CB.num(f.sessions) || CB.num(f.price)) c.packages.push({ id: CB.uid(), date: CB.today(), name: 'Starting package', sessions: CB.num(f.sessions), price: CB.num(f.price) });
-    S.clients.push(c); save(); go({ view: 'client', tab: 'clients', id: c.id, sub: 'overview' });
-  });
-
+A.addClient = () => { setupDraft = null; go({ view: 'setup', tab: 'clients' }); };
 function setProgramme(c, np) {
   if (c.programme) c.oldProgs.unshift(c.programme);
   np.start = CB.today(); c.programme = np; draft = null; localStorage.removeItem('cb_draft'); save();
 }
-A.progNew = () => { const c = client(route.id); closeSheets(); setProgramme(c, blankProg()); go({ view: 'progedit', tab: 'clients', id: c.id }); };
+A.progNew = () => { const c = client(route.id); if (!canChangeProg(c)) return; closeSheets(); setProgramme(c, blankProg()); go({ view: 'progedit', tab: 'clients', id: c.id }); };
 A.progEdit = () => go({ view: 'progedit', tab: 'clients', id: route.id });
-A.progFromTemplate = () => sheet('Choose a programme', '<button type="button" class="btn ghost wide" data-a="progNew" style="margin-bottom:8px">Start from blank</button>' + (S.templates.length ? '<h3>My templates</h3>' + S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join('') : '') +
+A.progFromTemplate = () => route.id && client(route.id) && !canChangeProg(client(route.id)) ? null : sheet('Choose a programme', '<button type="button" class="btn ghost wide" data-a="progNew" style="margin-bottom:8px">Start from blank</button>' + (S.templates.length ? '<h3>My templates</h3>' + S.templates.map(t => `<div class="list-item tap" data-a="applyTpl" data-tid="${E(t.id)}"><div class="grow"><b>${E(t.name || 'Untitled')}</b><div class="small muted">${t.days.length} days</div></div><span class="muted">›</span></div>`).join('') : '') +
   [2, 3, 4, 5, 6].map(n => `<h3 style="margin-top:16px">${n} days a week</h3>` + LIBRARY.filter(L => L.days === n).map(L => `<div class="list-item tap" data-a="applyTpl" data-lid="${E(L.id)}"><div class="grow"><b>${E(L.name)}</b><div class="small muted">${E(GOALS[L.goal])} · ${E(L.level)}</div></div><span class="muted">›</span></div>`).join('')).join(''));
 A.applyTpl = d => {
-  const c = client(route.id);
+  const c = client(route.id); if (!canChangeProg(c)) return;
   setProgramme(c, d.lid ? libToProg(LIBRARY.find(x => x.id === d.lid)) : copyProg(S.templates.find(x => x.id === d.tid)));
   closeSheets(); route = { view: 'client', tab: 'clients', id: c.id, sub: 'training' }; history.replaceState(route, ''); render();
   toast(c.oldProgs.length ? 'Switched programme. The old one is in the Programme dropdown.' : 'Programme added. Tweak it in Edit programme.');
@@ -763,6 +931,7 @@ A.pickClientForSession = () => {
   sheet('Who are you training?', act.map(c => `<div class="list-item tap" data-a="startSession" data-id="${c.id}"><div class="avatar">${E(initials(c.name))}</div><div class="grow"><b>${E(c.name)}</b></div><span class="muted">›</span></div>`).join(''));
 };
 A.startSession = d => { closeSheets(); draft = null; go({ view: 'client', tab: 'clients', id: d.id, sub: 'training' }); };
+A.unlockDay = d => { if (confirm('Unlock this finished day to edit it? Weights for later sessions will recalculate from your changes.')) { draft = null; swap({ ...route, unlock: d.slot }); } };
 A.blankSession = () => newSession(client(route.id), null);
 A.newSessionDay = d => { const c = client(d.id); newSession(c, d.day ? c.programme.days.find(x => x.id === d.day) : null); };
 function newSession(c, day) {
@@ -883,7 +1052,9 @@ A.libGive = () => {
   sheet('Give to which client?', act.map(c => `<div class="list-item tap" data-a="libGiveTo" data-id="${c.id}"><div class="avatar">${E(initials(c.name))}</div><div class="grow"><b>${E(c.name)}</b><div class="small muted">${c.programme ? 'Has: ' + E(c.programme.name || 'a programme') : 'No programme yet'}</div></div><span class="muted">›</span></div>`).join(''));
 };
 A.libGiveTo = d => {
-  const c = client(d.id);
+  const c = client(d.id); if (!canChangeProg(c)) return;
+  if (c.conditions && c.conditions.length && !confirm(`${first(c.name)} has health flags. Use the version adjusted for them? (Cancel = give it unchanged)`)) { setProgramme(c, libToProg(LIBRARY.find(x => x.id === route.lid))); go({ view: 'client', tab: 'clients', id: c.id, sub: 'training' }); return; }
+  if (c.conditions && c.conditions.length) { const np = libToProg(LIBRARY.find(x => x.id === route.lid)); adjustProg(np, c.conditions); setProgramme(c, np); go({ view: 'client', tab: 'clients', id: c.id, sub: 'training' }); toast('Given to ' + first(c.name) + ' with health adjustments.'); return; }
   setProgramme(c, libToProg(LIBRARY.find(x => x.id === route.lid)));
   go({ view: 'client', tab: 'clients', id: c.id, sub: 'training' }); toast('Given to ' + first(c.name) + '. Tap Send when ready.');
 };
