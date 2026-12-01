@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="client.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>My programme</title>
+<style>
+  .printonly { display: none; }
+  @media print { .printonly { display: block; } #app { display: none; } }
+</style>
+</head>
+<body>
+<header class="top" id="top"><span class="dot"></span><h1>My programme</h1></header>
+<main id="app"><p class="muted">Loading…</p></main>
+<div class="printonly" id="print"></div>
+<div class="fab-bar" id="fab"></div>
+<nav class="tabs" id="tabs"></nav>
+<script src="shared.js"></script>
+<script>
+'use strict';
+const E = CB.esc, $ = s => document.querySelector(s);
+let D = null;            // { payload, logs, weighins, draft }
+let view = { v: 'workouts' };
+
+const key = cid => 'cbc_' + cid;
+function save() { try { localStorage.setItem(key(D.payload.cid), JSON.stringify(D)); localStorage.setItem('cbc_current', D.payload.cid); } catch (e) { toast('Your phone is out of storage space'); } }
+function load(cid) { try { return JSON.parse(localStorage.getItem(key(cid)) || 'null'); } catch (e) { return null; } }
+function toast(m) { document.querySelectorAll('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+const P = () => D.payload, coach = () => P().coach || {}, prog = () => P().prog;
+const ex = x => ({ name: x[0] || '', sets: x[1] || '', reps: x[2] || '', load: x[3] || '', rest: x[4] || '', notes: x[5] || '' });
+const unsent = () => ({ s: D.logs.filter(l => !l.sent), w: D.weighins.filter(l => !l.sent) });
+
+function lastFor(name) {
+  const k = CB.norm(name);
+  const logs = [...D.logs].sort((a, b) => b.date.localeCompare(a.date));
+  for (const l of logs) for (const x of l.exercises) if (CB.norm(x.name) === k) {
+    const s = x.sets.filter(st => CB.num(st.w) > 0 || CB.num(st.r) > 0); if (s.length) return { date: l.date, sets: s };
+  }
+  const c = (P().last || {})[k];
+  return c ? { date: c[2], sets: [{ w: c[0], r: c[1] }], coach: true } : null;
+}
+
+function go(v) { view = v; history.pushState(v, ''); render(); scrollTo(0, 0); }
+window.addEventListener('popstate', e => { view = e.state || { v: 'workouts' }; render(); });
+
+function render() {
+  if (!D) return renderEmpty();
+  document.documentElement.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(coach().accent) ? coach().accent : '#1f4dff');
+  document.title = (coach().business || 'My programme');
+  const u = unsent(), n = u.s.length + u.w.length;
+  const out = (V[view.v] || V.workouts)();
+  $('#top').innerHTML = (out.back ? '<button class="back" data-a="back">‹</button>' : '<span class="dot"></span>') + `<h1>${E(out.title)}</h1>`;
+  $('#app').innerHTML = out.html;
+  $('#fab').innerHTML = out.fab !== undefined ? out.fab : (n ? `<button class="btn wa" data-a="send">Send ${n} update${n > 1 ? 's' : ''} to ${E(coach().name || 'your coach')}</button>` : '');
+  $('#tabs').innerHTML = view.v === 'log' ? '' : [['workouts', 'Workouts'], ['history', 'History'], ['progress', 'Progress']].map(([k, l]) =>
+    `<button class="${view.v === k ? 'on' : ''}" data-a="tab" data-v="${k}" style="font-size:13px;padding:16px 0 18px">${l}</button>`).join('');
+  $('#tabs').style.display = view.v === 'log' ? 'none' : '';
+  $('#print').innerHTML = printHtml();
+}
+
+function renderEmpty() {
+  $('#top').innerHTML = '<span class="dot"></span><h1>My programme</h1>';
+  $('#tabs').style.display = 'none';
+  $('#app').innerHTML = `<div class="card"><h3>No programme on this phone yet</h3>
+    <p>Open the link your coach sent you on WhatsApp. If you added this page to your home screen, paste that link below once.</p>
+    <label>Programme link<textarea id="paste" placeholder="Paste the link here"></textarea></label>
+    <button class="btn wide" data-a="pasteLink">Open programme</button></div>`;
+}
+
+const V = {};
+V.workouts = () => {
+  const p = prog();
+  const lastDone = id => { const l = D.logs.filter(x => x.dayId === id).sort((a, b) => b.date.localeCompare(a.date))[0]; return l ? l.date : null; };
+  return {
+    title: coach().business || 'My programme',
+    html: `<h2>Hi ${E(P().client.name)} 👋</h2>
+      <div class="card"><div class="between"><h3 style="margin:0">${E(p.name || 'Your programme')}</h3><span class="pill">${p.weeks ? E(p.weeks) + ' weeks' : p.days.length + ' days'}</span></div>
+        <p class="small muted" style="margin:6px 0 0">From ${E(coach().name || 'your coach')} · updated ${E(CB.fmtDate(P().issued))}</p>
+        ${p.notes ? `<p style="white-space:pre-wrap;margin:10px 0 0">${E(p.notes)}</p>` : ''}</div>
+      ${p.days.map(d => { const ld = lastDone(d.id); return `<div class="card tap" data-a="openDay" data-id="${E(d.id)}">
+        <div class="between"><h3 style="margin:0">${E(d.name)}</h3><span class="btn sm">Start ›</span></div>
+        <div class="small muted" style="margin-top:6px">${d.ex.map(x => E(x[0])).join(' · ')}</div>
+        <div class="small" style="margin-top:6px">${ld ? `Last done ${E(CB.fmtDate(ld))}` : '<span class="muted">Not done yet</span>'}</div></div>`; }).join('')}
+      <div class="btns no-print"><button class="btn ghost sm" data-a="print">Print / save PDF</button></div>`
+  };
+};
+
+V.log = () => {
+  const p = prog(), d = p.days.find(x => x.id === view.day);
+  if (!d) { setTimeout(() => history.back()); return { title: '', html: '' }; }
+  if (!D.draft || D.draft.dayId !== d.id) {
+    D.draft = { id: CB.uid(), dayId: d.id, title: d.name, date: CB.today(), rpe: '', notes: '',
+      exercises: d.ex.map(ex).map(x => {
+        const last = lastFor(x.name), n = CB.firstInt(x.sets) || 3, r = CB.firstInt(x.reps);
+        const w = last ? Math.max(...last.sets.map(s => CB.num(s.w))) || '' : CB.kgFromLoad(x.load);
+        return { name: x.name, target: [x.sets && x.reps ? `${x.sets} × ${x.reps}` : '', x.load, x.rest ? 'rest ' + x.rest : ''].filter(Boolean).join(' · '),
+          notes: x.notes, last: last ? last.sets.map(s => s.w + '×' + s.r).join(', ') + (last.coach ? ' (with coach)' : '') : '', sets: Array.from({ length: n }, () => ({ w, r, done: false })) };
+      }) };
+    save();
+  }
+  const dr = D.draft;
+  return {
+    title: d.name, back: true,
+    html: `<p class="small muted" style="margin-top:0">Weights are filled in from last time. Change anything that's different, tick each set as you go.</p>
+      <label>Date<input type="date" data-bind="date" value="${E(dr.date)}"></label>
+      ${dr.exercises.map((x, xi) => `<div class="card">
+        <h3 style="margin:0">${E(x.name)}</h3>
+        ${x.target ? `<div class="target" style="margin-bottom:2px"><b>${E(x.target)}</b></div>` : ''}
+        ${x.notes ? `<div class="target">💬 ${E(x.notes)}</div>` : ''}
+        ${x.last ? `<div class="target">Last time: ${E(x.last)}</div>` : ''}
+        <div class="setrow small muted" style="margin:8px 0 2px"><span></span><span style="text-align:center">kg</span><span style="text-align:center">reps</span><span style="text-align:center">✓</span></div>
+        ${x.sets.map((s, si) => `<div class="setrow"><span class="n">Set ${si + 1}</span>
+          <input inputmode="decimal" data-bind="exercises.${xi}.sets.${si}.w" value="${E(s.w)}">
+          <input inputmode="numeric" data-bind="exercises.${xi}.sets.${si}.r" value="${E(s.r)}">
+          <input type="checkbox" style="width:26px;height:26px;margin:auto;accent-color:var(--accent)" data-bind="exercises.${xi}.sets.${si}.done" ${s.done ? 'checked' : ''}></div>`).join('')}
+        <div class="btns" style="margin-bottom:0"><button class="btn soft sm" data-a="setAdd" data-x="${xi}">+ Set</button>${x.sets.length > 1 ? `<button class="btn ghost sm" data-a="setDel" data-x="${xi}">− Set</button>` : ''}</div>
+      </div>`).join('')}
+      <div class="card"><label>How hard was it? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
+        <label style="margin:0">Notes for ${E(coach().name || 'your coach')}<textarea data-bind="notes" placeholder="Anything hurt? Felt strong?">${E(dr.notes)}</textarea></label></div>
+      <button class="btn ghost wide" data-a="discard">Discard workout</button>`,
+    fab: `<button class="btn" data-a="finish">Finish workout</button>`
+  };
+};
+
+V.history = () => {
+  const logs = [...D.logs].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+  const ev = CB.prs(D.logs).events;
+  return {
+    title: 'History',
+    html: logs.length ? logs.map(l => {
+      const prs = ev.filter(e => e.sid === l.id);
+      return `<div class="card"><div class="between"><div><b>${E(l.title)}</b><div class="small muted">${E(CB.fmtDate(l.date))}${l.rpe ? ' · effort ' + E(l.rpe) + '/10' : ''}</div></div>
+        <span class="pill ${l.sent ? 'good' : 'warn'}">${l.sent ? 'Sent' : 'Not sent'}</span></div>
+        <table class="t" style="margin-top:8px">${l.exercises.map(x => `<tr><td><b>${E(x.name)}</b></td><td>${x.sets.map(s => E(s.w) + '×' + E(s.r)).join(', ')}</td></tr>`).join('')}</table>
+        ${prs.length ? `<p class="small" style="margin:8px 0 0">${prs.map(e => `<span class="pr">🏆 ${E(e.name)}</span> ${E(e.text)}`).join('<br>')}</p>` : ''}
+        ${l.notes ? `<p class="small muted" style="margin:8px 0 0">${E(l.notes)}</p>` : ''}
+        ${!l.sent ? `<button class="btn ghost sm" style="margin-top:10px" data-a="delLog" data-id="${E(l.id)}">Delete</button>` : ''}</div>`;
+    }).join('') : '<div class="card empty">No workouts logged yet. Pick one from Workouts.</div>'
+  };
+};
+
+V.progress = () => {
+  const ws = [...D.weighins].sort((a, b) => a.date.localeCompare(b.date));
+  const best = Object.values(CB.prs(D.logs).best).sort((a, b) => b.e - a.e);
+  return {
+    title: 'Progress',
+    html: `<div class="card"><h3>Body weight</h3>
+        <div class="grid2"><label>Weight (kg)<input id="wkg" inputmode="decimal"></label><label>Waist (cm, optional)<input id="wwaist" inputmode="decimal"></label></div>
+        <button class="btn sm" data-a="addWeight">Add weigh-in</button>
+        <div style="margin-top:12px">${CB.lineChart(ws.map(w => ({ x: w.date, y: CB.num(w.weight) })), { unit: 'kg' })}</div>
+        ${ws.length ? `<table class="t" style="margin-top:8px">${[...ws].reverse().slice(0, 10).map(w => `<tr><td>${E(CB.fmtDate(w.date))}</td><td><b>${E(w.weight)}kg</b>${w.waist ? ' · waist ' + E(w.waist) + 'cm' : ''}</td><td>${w.sent ? '' : '<span class="pill warn">Not sent</span>'}</td></tr>`).join('')}</table>` : ''}</div>
+      <div class="card"><h3>Best lifts</h3>${best.length ? `<table class="t"><tr><th>Exercise</th><th>Heaviest</th><th>Est. 1RM</th></tr>${best.map(b => `<tr><td>${E(b.name)}</td><td>${E(b.w)}kg</td><td>${E(b.e)}kg</td></tr>`).join('')}</table>` : '<p class="small muted">Log some workouts to see your best lifts.</p>'}</div>
+      <div class="card"><h3>Sending to ${E(coach().name || 'your coach')}</h3><p class="small muted">Updates go over WhatsApp when you tap the send button. Nothing is uploaded anywhere else.</p>
+        <button class="btn ghost sm" data-a="resendAll">Re-send everything</button></div>`
+  };
+};
+
+function printHtml() {
+  const p = prog();
+  return `<h2>${E(p.name || 'Programme')} · ${E(P().client.name)}</h2><p>${E(coach().business || '')} · ${E(coach().name || '')} · ${E(CB.fmtDate(P().issued, true))}</p>
+    ${p.notes ? `<p style="white-space:pre-wrap">${E(p.notes)}</p>` : ''}
+    ${p.days.map(d => `<h3 style="margin-top:18px">${E(d.name)}</h3><table class="t"><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Load</th><th>Rest</th><th>Notes</th></tr>
+      ${d.ex.map(ex).map(x => `<tr><td><b>${E(x.name)}</b></td><td>${E(x.sets)}</td><td>${E(x.reps)}</td><td>${E(x.load)}</td><td>${E(x.rest)}</td><td>${E(x.notes)}</td></tr>`).join('')}</table>`).join('')}`;
+}
+
+/* ---------- actions ---------- */
+const A = {};
+A.tab = d => { view = { v: d.v }; history.replaceState(view, ''); render(); scrollTo(0, 0); };
+A.back = () => history.back();
+A.openDay = d => go({ v: 'log', day: d.id });
+A.setAdd = d => { const s = D.draft.exercises[d.x].sets, l = s[s.length - 1] || {}; s.push({ w: l.w || '', r: l.r || '', done: false }); save(); render(); };
+A.setDel = d => { D.draft.exercises[d.x].sets.pop(); save(); render(); };
+A.discard = () => { if (confirm('Discard this workout?')) { D.draft = null; save(); history.back(); } };
+A.finish = () => {
+  const dr = D.draft;
+  const ticked = dr.exercises.some(x => x.sets.some(s => s.done));
+  if (!ticked && !confirm('You haven\'t ticked any sets. Save every set shown as done?')) return;
+  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target,
+    sets: x.sets.filter(s => (ticked ? s.done : true) && CB.num(s.r) > 0).map(s => ({ w: CB.num(s.w) || '', r: CB.num(s.r) })) })).filter(x => x.sets.length);
+  if (!exs.length) return toast('Nothing to save yet. Enter your reps first.');
+  const log = { id: dr.id, dayId: dr.dayId, title: dr.title, date: dr.date || CB.today(), rpe: CB.num(dr.rpe) || '', notes: String(dr.notes || '').trim(), exercises: exs, sent: false, created: Date.now() };
+  D.logs.push(log); D.draft = null; save();
+  const prs = CB.prs(D.logs).events.filter(e => e.sid === log.id);
+  toast(prs.length ? `🏆 New PR${prs.length > 1 ? 's' : ''}: ${prs.map(e => e.name).join(', ')}` : 'Workout saved 💪');
+  view = { v: 'history' }; history.replaceState(view, ''); render(); scrollTo(0, 0);
+};
+A.delLog = d => { if (confirm('Delete this workout?')) { D.logs = D.logs.filter(l => l.id !== d.id); save(); render(); } };
+A.addWeight = () => {
+  const w = CB.num($('#wkg').value), waist = CB.num($('#wwaist').value);
+  if (!w && !waist) return toast('Enter your weight');
+  D.weighins.push({ id: CB.uid(), date: CB.today(), weight: w || '', waist: waist || '', sent: false }); save(); render(); toast('Saved');
+};
+A.resendAll = () => { D.logs.forEach(l => l.sent = false); D.weighins.forEach(l => l.sent = false); save(); render(); toast('Everything marked to send again'); };
+A.send = async (d, el) => {
+  const u = unsent();
+  const payload = { t: 'log', v: 1, cid: P().cid, name: P().client.name, sent: new Date().toISOString(),
+    sessions: u.s.map(l => ({ id: l.id, dayId: l.dayId, title: l.title, date: l.date, rpe: l.rpe, notes: l.notes, exercises: l.exercises })),
+    weighins: u.w.map(w => ({ id: w.id, date: w.date, weight: w.weight, waist: w.waist })) };
+  const url = (coach().app || new URL('index.html', location.href).href) + '#import=' + await CB.pack(payload);
+  const parts = [u.s.length ? `${u.s.length} workout${u.s.length > 1 ? 's' : ''}` : '', u.w.length ? `${u.w.length} weigh-in${u.w.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  const text = `${P().client.name}'s training update: ${parts} 💪\n${url}`;
+  const link = CB.waLink(coach().phone, text);
+  if (!window.open(link, '_blank')) location.href = link;
+  setTimeout(() => {
+    if (confirm('Did the WhatsApp message send?')) { u.s.forEach(l => l.sent = true); u.w.forEach(l => l.sent = true); save(); render(); toast('Sent ✓'); }
+  }, 1200);
+};
+A.print = () => window.print();
+A.pasteLink = () => openFromHash(($('#paste').value.match(/#p=([A-Za-z0-9_-]+)/) || [])[0] || '');
+
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return; e.preventDefault(); A[el.dataset.a](el.dataset, el); });
+function onBind(e) {
+  const el = e.target; if (!el.dataset || !el.dataset.bind || !D || !D.draft) return;
+  const ks = el.dataset.bind.split('.'); let o = D.draft;
+  for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  o[ks[ks.length - 1]] = el.type === 'checkbox' ? el.checked : el.value;
+  save();
+}
+document.addEventListener('input', onBind);
+document.addEventListener('change', e => { if (e.target.type === 'checkbox') onBind(e); });
+
+async function openFromHash(h) {
+  const m = String(h).match(/#p=([A-Za-z0-9_-]+)/);
+  if (!m) { if (h) toast('That doesn\'t look like a programme link'); return false; }
+  let p;
+  try { p = await CB.unpack(m[1]); } catch (e) { toast('This link looks cut off. Ask your coach to send it again.'); return false; }
+  if (!p || p.t !== 'prog' || !p.cid || !p.prog) { toast('That isn\'t a programme link.'); return false; }
+  const old = load(p.cid);
+  const changed = old && old.payload && old.payload.issued !== p.issued;
+  D = old || { logs: [], weighins: [], draft: null };
+  D.payload = p;
+  if (D.draft && !p.prog.days.some(d => d.id === D.draft.dayId)) D.draft = null;
+  save();
+  history.replaceState(view, '', location.pathname);
+  render();
+  if (changed) toast('Programme updated by ' + (p.coach && p.coach.name || 'your coach'));
+  return true;
+}
+
+(async function boot() {
+  history.replaceState(view, '');
+  if (location.hash.startsWith('#p=') && await openFromHash(location.hash)) {}
+  else { const cur = localStorage.getItem('cbc_current'); D = cur ? load(cur) : null; render(); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#p=')) openFromHash(location.hash); });
+</script>
+</body>
+</html>
