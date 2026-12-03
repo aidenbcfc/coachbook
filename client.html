@@ -8,7 +8,7 @@
 <link rel="manifest" href="client.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.5">
+<link rel="stylesheet" href="styles.css?v=1.6">
 <title>My programme</title>
 <style>
   @media print { #print { display: block !important; } #app { display: none; } }
@@ -20,10 +20,10 @@
 <div class="printonly" id="print"></div>
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
-<script src="shared.js?v=1.5"></script>
+<script src="shared.js?v=1.6"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const E = CB.esc, $ = s => document.querySelector(s);
 let D = null;            // { payload, logs, weighins, draft }
 let view = { v: 'workouts' };
@@ -75,16 +75,18 @@ function renderEmpty() {
 
 const V = {};
 const nWeeks = () => Math.max(CB.firstInt(prog().weeks) || 1, ...D.logs.filter(l => l.progId === prog().id).map(l => l.week || 1));
+const weekList = () => P().week ? [+P().week] : Array.from({ length: nWeeks() }, (_, i) => i + 1);
 const loggedSlot = (w, id) => D.logs.find(l => l.progId === prog().id && l.week === w && l.dayId === id);
 const draftDirty = () => D.draft && D.draft.exercises.some(x => x.sets.some(s => s.done || CB.num(s.r) > 0));
 V.workouts = () => {
   const p = prog(), n = nWeeks();
+  const wl = weekList();
   let wk = +view.week || 0, dayId = view.day;
-  if (!wk || wk > n || !p.days.some(d => d.id === dayId)) {
+  if (!wl.includes(wk) || !p.days.some(d => d.id === dayId)) {
     let def = null;
-    for (let w = 1; w <= n && !def; w++) for (const d of p.days) if (!loggedSlot(w, d.id)) { def = { w, id: d.id }; break; }
-    def = def || { w: n, id: p.days[p.days.length - 1].id };
-    if (!wk || wk > n) wk = def.w; if (!p.days.some(d => d.id === dayId)) dayId = def.id;
+    for (const w of wl) { for (const d of p.days) if (!loggedSlot(w, d.id)) { def = { w, id: d.id }; break; } if (def) break; }
+    def = def || { w: wl[wl.length - 1], id: p.days[p.days.length - 1].id };
+    if (!wl.includes(wk)) wk = def.w; if (!p.days.some(d => d.id === dayId)) dayId = def.id;
   }
   const d = p.days.find(x => x.id === dayId), slot = p.id + '|' + wk + '|' + d.id, existing = loggedSlot(wk, d.id);
   const work = workMap();
@@ -103,8 +105,8 @@ V.workouts = () => {
       ${un ? `<div class="card" style="border-color:#b7e4c7;background:#f0faf4"><div class="between"><span class="small"><b>${un} update${un > 1 ? 's' : ''}</b> not sent to ${E(coach().name || 'your coach')} yet</span><button class="btn wa sm" data-a="send">Send</button></div></div>` : ''}
       <div class="card">
         <div class="between"><h3 style="margin:0">${E(p.name || 'Your programme')}</h3><span class="pill">${p.weeks ? E(p.weeks) + ' weeks' : p.days.length + ' days'}</span></div>
-        <p class="small muted" style="margin:4px 0 10px">From ${E(coach().name || 'your coach')} · updated ${E(CB.fmtDate(P().issued))}</p>
-        <div class="grid2"><label style="margin:0">Week<select id="selWeek">${Array.from({ length: n }, (_, i) => i + 1).map(w => `<option value="${w}" ${w === wk ? 'selected' : ''}>Week ${w}${weekDone(w) ? ' ✓' : ''}</option>`).join('')}</select></label>
+        <p class="small muted" style="margin:4px 0 10px">From ${E(coach().name || 'your coach')} · ${P().week ? `Week ${E(P().week)} sent ` : 'updated '}${E(CB.fmtDate(P().issued))}</p>
+        <div class="grid2"><label style="margin:0">Week${P().week ? ` <span class="muted">of ${E(p.weeks || n)}</span>` : ''}<select id="selWeek" ${wl.length < 2 ? 'disabled' : ''}>${wl.map(w => `<option value="${w}" ${w === wk ? 'selected' : ''}>Week ${w}${weekDone(w) ? ' ✓' : ''}</option>`).join('')}</select></label>
           <label style="margin:0">Day<select id="selDay">${p.days.map(x => `<option value="${E(x.id)}" ${x.id === d.id ? 'selected' : ''}>${E(x.name)}${loggedSlot(wk, x.id) ? ' ✓' : ''}</option>`).join('')}</select></label></div>
         ${p.notes ? `<details class="small" style="margin-top:10px"><summary style="font-weight:800;cursor:pointer">Notes from ${E(coach().name || 'your coach')}</summary><p style="white-space:pre-wrap;margin:6px 0 0">${E(p.notes)}</p></details>` : ''}
       </div>
@@ -112,7 +114,7 @@ V.workouts = () => {
         ${locked ? '' : `<label style="margin:10px 0 0">Date<input type="date" data-bind="date" value="${E(dr.date)}"></label>`}</div>
       ${locked ? `<div class="card"><p class="small muted" style="margin:0 0 8px">🔒 Finished and locked. Pick the next Week or Day above.</p>
         <table class="t">${existing.exercises.map(x => `<tr><td><b>${E(x.name)}</b></td><td>${x.sets.map(st => `${E(st.w || 'BW')}×${E(st.r)}`).join(', ')}</td></tr>`).join('')}</table></div>` : `      <details class="small muted" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">How weights change ⓘ</summary><p style="margin:6px 0 0">${E(CB.howItWorks)}</p></details>
-      ${dr.exercises.map((x, xi) => CB.exCard(x, xi, { work: work[d.id + '|' + CB.norm(x.name)] })).join('')}
+      ${dr.exercises.map((x, xi) => CB.exCard(x, xi, { work: work[d.id + '|' + CB.norm(x.name)], canSwap: !locked })).join('')}
       <div class="card"><label>How hard was it overall? (1 easy – 10 max)<input inputmode="numeric" data-bind="rpe" value="${E(dr.rpe)}"></label>
         <label style="margin:0">Notes for ${E(coach().name || 'your coach')}<textarea data-bind="notes" placeholder="Anything hurt? Felt strong?">${E(dr.notes)}</textarea></label></div>
       ${existing ? `<button class="btn ghost wide" data-a="delLog" data-id="${E(existing.id)}">Delete this workout</button>` : (draftDirty() ? `<button class="btn ghost wide" data-a="discard">Clear this workout</button>` : '')}
@@ -162,7 +164,7 @@ V.progress = () => {
 
 function printHtml() {
   const p = prog();
-  return `<h2>${E(p.name || 'Programme')} · ${E(P().client.name)}</h2><p>${E(coach().business || '')} · ${E(coach().name || '')} · ${E(CB.fmtDate(P().issued, true))}</p>
+  return `<h2>${E(p.name || 'Programme')}${P().week ? ' · Week ' + E(P().week) : ''} · ${E(P().client.name)}</h2><p>${E(coach().business || '')} · ${E(coach().name || '')} · ${E(CB.fmtDate(P().issued, true))}</p>
     ${p.notes ? `<p style="white-space:pre-wrap">${E(p.notes)}</p>` : ''}
     ${p.days.map(d => `<h3 style="margin-top:18px">${E(d.name)}</h3><table class="t"><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Load</th><th>Rest</th><th>Notes</th></tr>
       ${d.ex.map(ex).map(x => `<tr><td><b>${E(x.name)}</b></td><td>${E(x.sets)}</td><td>${E(x.reps)}</td><td>${E(x.load)}</td><td>${E(x.rest)}</td><td>${E(x.notes)}</td></tr>`).join('')}</table>`).join('')}`;
@@ -183,7 +185,7 @@ A.finish = () => {
     if (!dr.exercises.some(x => x.sets.some(s => CB.num(s.w) > 0)) || !confirm('No sets ticked yet. Mark every set as done at the target reps?')) return toast('Tick your sets as you finish them');
     dr.exercises.forEach(x => x.sets.forEach((s, si) => { if (!s.done) CB.tickSet(x, si); }));
   }
-  const exs = dr.exercises.map(x => ({ name: x.name, target: x.target, spec: x.spec, unit: x.unit, notes: x.notes, sets: CB.keepSets(x) })).filter(x => x.sets.length);
+  const exs = dr.exercises.map(x => ({ name: x.name, planned: x.planned || '', target: x.target, spec: x.spec, unit: x.unit, notes: x.notes, sets: CB.keepSets(x) })).filter(x => x.sets.length);
   if (!exs.length) return toast('Tick your sets as you finish them');
   const log = { id: dr.id, progId: dr.progId, week: dr.week, dayId: dr.dayId, title: dr.title, date: dr.date || CB.today(), rpe: CB.num(dr.rpe) || '', notes: String(dr.notes || '').trim(), exercises: exs, sent: false, created: dr.created || Date.now(), updated: Date.now() };
   const i = D.logs.findIndex(l => l.id === log.id);
@@ -225,6 +227,22 @@ A.send = async (d, el) => {
   }, 1200);
 };
 A.print = () => window.print();
+function miniSheet(html, onOk) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<form class="sheet">${html}<div class="btns"><button class="btn">OK</button><button type="button" class="btn ghost" data-x>Cancel</button></div></form>`;
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-x]')) bg.remove(); });
+  bg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); if (onOk(Object.fromEntries(new FormData(e.target))) !== false) bg.remove(); });
+  document.body.appendChild(bg); setTimeout(() => { const i = bg.querySelector('input'); if (i) i.focus(); }, 50);
+}
+A.swapEx = d => {
+  const x = D.draft.exercises[+d.x];
+  miniSheet(`<h3>Change ${E(x.name)}</h3><p class="small muted" style="margin-top:0">Machine taken or something hurts? Swap it for today. ${E(coach().name || 'Your coach')} will see what you did instead.</p>
+    <label>Do this instead<input name="name" autocomplete="off" placeholder="e.g. Leg Press"></label>`, f => {
+    const nm = String(f.name || '').trim(); if (!nm) { toast('Type an exercise'); return false; }
+    if (!x.planned) x.planned = x.name; x.name = nm; x.notes = `Swapped from ${x.planned} today`;
+    x.sets.forEach(st => { if (!st.done) st.w = ''; }); save(); render();
+  });
+};
 A.reload = () => location.reload();
 A.openLog = d => { D.draft = null; view = { v: 'workouts', week: +d.w, day: d.d }; history.replaceState(view, ''); render(); scrollTo(0, 0); };
 A.pasteLink = () => openFromHash(($('#paste').value.match(/#p=([A-Za-z0-9_-]+)/) || [])[0] || '');

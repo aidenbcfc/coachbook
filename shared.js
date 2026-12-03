@@ -1,6 +1,6 @@
 /* Coach Book — helpers shared by the coach app (index.html) and the client page (client.html) */
 const CB = {
-  VERSION: '1.5',
+  VERSION: '1.6',
   // Health screening questions (based on the standard PAR-Q). Any "yes" = advise GP clearance before training.
   PARQ: [
     'Has a doctor ever told you that you have a heart condition or high blood pressure?',
@@ -201,7 +201,7 @@ const CB = {
     const F = CB.parseEffort(x.load), R = CB.parseReps(x.reps);
     const n = CB.firstInt(x.sets) || 3;
     const kg = w && w.kg !== '' && w.kg != null ? w.kg : '';
-    return { name: x.name, spec: { reps: x.reps, eff: x.load }, unit: F.unit, notes: x.notes || '',
+    return { name: x.name, pid: x.id || '', spec: { reps: x.reps, eff: x.load }, unit: F.unit, notes: x.notes || '',
       target: [x.sets && x.reps ? `${x.sets} × ${x.reps}` : '', CB.effortLabel(F) || (CB.kgFromLoad(x.load) ? '' : x.load), x.rest ? 'rest ' + x.rest : ''].filter(Boolean).join(' · '),
       sets: Array.from({ length: n }, () => ({ w: kg, r: '', e: '', done: false })) };
   },
@@ -216,7 +216,7 @@ const CB = {
       ? `<div class="workw"><span class="small muted" style="font-weight:800">Working weight</span><span class="kg">${E(w.kg)}kg</span>${CB.changeTag(w)}<div class="why">${E(w.reason)}${w.last ? ` · last time ${E(w.last)}` : ''}</div></div>`
       : (w && w.reason ? `<div class="workw"><div class="why">${E(w.reason)}${w.last ? ` · last time ${E(w.last)}` : ''}</div></div>` : '');
     return `<div class="card">
-      <div class="row">${o.editName ? `<input class="grow" style="margin:0;font-weight:800" list="exlist" data-bind="exercises.${xi}.name" value="${E(x.name)}" placeholder="Exercise">` : `<h3 class="grow" style="margin:0">${E(x.name)}</h3>`}
+      <div class="row">${o.editName ? `<input class="grow" style="margin:0;font-weight:800" list="exlist" data-bind="exercises.${xi}.name" value="${E(x.name)}" placeholder="Exercise">` : o.canSwap ? `<button class="exname grow" data-a="swapEx" data-x="${xi}" aria-label="Change exercise">${E(x.name)} <span class="swapico">⇄ change</span></button>` : `<h3 class="grow" style="margin:0">${E(x.name)}</h3>`}
         ${o.canDelete ? `<button class="icon x" data-a="sexDel" data-x="${xi}" aria-label="Remove exercise">✕</button>` : ''}</div>
       ${x.target ? `<div class="target" style="margin:4px 0 0"><b style="color:var(--ink)">${E(x.target)}</b></div>` : ''}
       ${x.notes ? `<div class="target" style="margin:2px 0 0">💬 ${E(x.notes)}</div>` : ''}
@@ -251,6 +251,32 @@ const CB = {
     }
     x.sets[+m[2]]._auto = false;
   },
+  /* Signatures are kept as pen strokes on a 600 x 200 grid, so they fit easily in a WhatsApp link */
+  sigPad(cv, sig, onChange) {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0d0f14';
+    const sx = 600 / r.width, sy = 200 / r.height;
+    (sig.strokes || []).forEach(s => { ctx.beginPath(); ctx.moveTo(s[0] / sx, s[1] / sy); for (let i = 2; i < s.length; i += 2) ctx.lineTo(s[i] / sx, s[i + 1] / sy); if (s.length === 2) ctx.lineTo(s[0] / sx + .3, s[1] / sy + .3); ctx.stroke(); });
+    let cur = null, t;
+    const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); const [x, y] = pos(e); cur = [Math.round(x * sx), Math.round(y * sy)]; sig.strokes.push(cur); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + .3, y + .3); ctx.stroke(); });
+    cv.addEventListener('pointermove', e => { if (!cur) return; e.preventDefault(); const [x, y] = pos(e); cur.push(Math.round(x * sx), Math.round(y * sy)); ctx.lineTo(x, y); ctx.stroke(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, () => { if (!cur) return; cur = null; clearTimeout(t); t = setTimeout(onChange, 300); }));
+  },
+  cleanSig(sig) {
+    if (!sig || !Array.isArray(sig.strokes)) return null;
+    let n = 0; const strokes = [];
+    for (const s of sig.strokes) { if (!Array.isArray(s) || n > 8000) break; const pts = s.slice(0, 2000).map((v, i) => Math.max(0, Math.min(i % 2 ? 200 : 600, Math.round(+v) || 0))); if (pts.length >= 2) { strokes.push(pts.length % 2 ? pts.slice(0, -1) : pts); n += pts.length; } }
+    return strokes.length ? { strokes } : null;
+  },
+  sigToDataURL(sig) {
+    const cv = document.createElement('canvas'); cv.width = 600; cv.height = 200;
+    const o = cv.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, 600, 200); o.strokeStyle = '#0d0f14'; o.lineWidth = 3.5; o.lineCap = 'round'; o.lineJoin = 'round';
+    sig.strokes.forEach(s => { o.beginPath(); o.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) o.lineTo(s[i], s[i + 1]); if (s.length === 2) o.lineTo(s[0] + .5, s[1] + .5); o.stroke(); });
+    return cv.toDataURL('image/jpeg', 0.75);
+  },
+  DECLARATION: 'I confirm my answers are true to the best of my knowledge. I will tell my coach about any change in my health. I understand exercise carries some risk, and I will stop and say if I feel unwell.',
   addSet(x) { const l = x.sets[x.sets.length - 1] || {}; x.sets.push({ w: l.w || '', r: '', e: '', done: false }); },
   keepSets(x) { return (x.sets || []).filter(s => s.done || CB.num(s.r) > 0).map(s => ({ w: CB.num(s.w) || '', r: CB.num(s.r) || '', e: s.e === '' || s.e == null ? '' : CB.num(s.e), done: !!s.done })); },
   howItWorks: 'Tick each set when it\'s done. A tick fills in the target reps and effort, so change them if it went differently. After the session, weights update for next time: hit the top of the rep range on every set at or under the target effort → weight goes up (2.5kg most lifts, 5kg big leg lifts, 2kg dumbbells, double if it felt very easy). Miss reps or go well over the target effort → down 5%. Otherwise keep the weight and aim for more reps.',

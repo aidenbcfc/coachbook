@@ -117,3 +117,7 @@ input[hidden], [hidden] { display: none !important; }
 
 .printonly { display: none; }
 @media print { body.printing #app, body.printing .tabs, body.printing .top, body.printing .fab-bar { display: none !important; } .printonly:not(:empty) { display: block; } }
+
+.exname { border: 0; background: none; padding: 0; text-align: left; font: 850 16px system-ui, sans-serif; letter-spacing: -.02em; color: var(--ink); cursor: pointer; }
+.exname .swapico { font-size: 12px; font-weight: 800; color: var(--accent); white-space: nowrap; margin-left: 4px; }
+.sigbox { width: 100%; aspect-ratio: 3 / 1; border: 1.5px dashed var(--line); border-radius: 12px; background: #fff; touch-action: none; display: block; }

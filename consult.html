@@ -6,17 +6,17 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.5">
+<link rel="stylesheet" href="styles.css?v=1.6">
 <title>Before your consultation</title>
 </head>
 <body>
 <header class="top" id="top"><span class="dot"></span><h1>Before your consultation</h1></header>
 <main id="app"><p class="muted">Loading…</p></main>
 <div class="fab-bar" id="fab"></div>
-<script src="shared.js?v=1.5"></script>
+<script src="shared.js?v=1.6"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const E = CB.esc, $ = s => document.querySelector(s);
 let P = null, F = null, key = '';
 function save() { try { localStorage.setItem(key, JSON.stringify(F)); } catch (e) {} }
@@ -64,18 +64,27 @@ function render() {
     ${CB.PARQ.map((_, i) => yn(i)).join('')}
     <div class="card"><h3>Do any of these apply?</h3>${chips('conditions', CB.CONDS, true)}
       <label style="margin:0">Injuries, operations, medication or anything else ${E(P.coach.name)} should know<textarea data-f="healthDetails">${E(F.healthDetails)}</textarea></label></div>
+    <div class="card"><h3>Declaration</h3><p class="small" style="margin-top:0">${E(CB.DECLARATION)}</p>
+      <label>Your full name<input data-f="sigName" value="${E(F.sigName || F.name)}"></label>
+      <span class="small muted" style="font-weight:750">Sign with your finger</span>
+      <canvas id="sig" class="sigbox" style="margin-top:4px"></canvas>
+      <div class="btns" style="margin-bottom:0"><button type="button" class="btn ghost sm" data-a="sigClear">Clear signature</button><span class="small muted" id="sigState" style="align-self:center">${F.sig.strokes.length ? 'Signed ✓' : ''}</span></div></div>
     ${yes ? `<div class="card small" style="background:#fff4f4;border-color:#f3c9c9">You answered yes to a health question. ${E(P.coach.name)} will talk this through with you, and may ask you to check with your GP before starting.</div>` : ''}
     <p class="small muted">Sent over WhatsApp to ${E(P.coach.name)} only.</p>`;
   $('#fab').innerHTML = `<button class="btn wa" data-a="send">Send to ${E(P.coach.name)}</button>`;
+  CB.sigPad($('#sig'), F.sig, () => { save(); const st = $('#sigState'); if (st) st.textContent = 'Signed ✓'; });
 }
 const A = {};
 A.chip = d => { const k = d.k, v = /^\d+$/.test(d.v) ? +d.v : d.v; if (d.m === '1') { F[k] = F[k] || []; const i = F[k].indexOf(v); i >= 0 ? F[k].splice(i, 1) : F[k].push(v); } else F[k] = F[k] === v ? '' : v; save(); render(); };
 A.parq = d => { F.parq[+d.i] = d.v === '1'; save(); render(); };
+A.sigClear = () => { F.sig = { strokes: [] }; save(); render(); };
 A.edit = () => { F.sentAt = 0; save(); render(); };
 A.send = async () => {
   if (!F.name.trim()) return toast('Add your name');
   const missing = F.parq.findIndex(v => v === null);
   if (missing >= 0) return toast(`Answer health question ${missing + 1}`);
+  if (!F.sig.strokes.length) return toast('Please sign the declaration');
+  if (!(F.sigName || F.name).trim()) return toast('Add your full name under the declaration');
   const ans = { ...F }; delete ans.sentAt;
   const url = P.coach.app + '#import=' + await CB.pack({ t: 'pre', v: 1, kid: P.kid, answers: ans });
   const link = CB.waLink(P.coach.phone, `${F.name}'s pre-consultation form ✅\n${url}`);
@@ -92,7 +101,7 @@ document.addEventListener('input', e => { const k = e.target.dataset && e.target
   key = 'cbpre_' + P.kid;
   try { F = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
   F = Object.assign({ name: P.name || '', phone: P.phone || '', email: '', goals: [], goalText: '', whyNow: '', barriers: '', level: '', history: '', job: '', sleep: '', stress: '', diet: '', alcohol: '', daysPerWeek: '', times: '',
-    parq: CB.PARQ.map(() => null), conditions: [], healthDetails: '', sentAt: 0 }, F || {});
+    parq: CB.PARQ.map(() => null), conditions: [], healthDetails: '', sigName: '', sig: { strokes: [] }, sentAt: 0 }, F || {});
   render();
 })();
 </script>

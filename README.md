@@ -24,14 +24,14 @@ Nothing is uploaded anywhere.
 ## 3. Daily use
 
 - **Clients → + Add**: the set-up page records their goals, training days, PT sessions per week, experience and health. Save it and you get the 3 best-matching programmes, already adjusted for any injuries. If you tick a condition marked for GP clearance, get sign-off before starting.
-- **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. Once a session is logged, the programme is locked for the rest of that day. Finished days lock from the next day (you can unlock one to fix a mistake). "Edit programme" changes exercises; switching programme keeps the old one in the dropdown.
-- **Send to client**: sends a WhatsApp link with their programme.
+- **Training tab**: choose a programme (library, your templates or blank), then pick the **Week** and **Day** from the dropdowns. That day's workout opens ready to log: enter the weight, tick each set, tap **Save session**. Weights for next time update automatically. Once a session is logged, the programme is locked for the rest of that day. Finished days lock from the next day (you can unlock one to fix a mistake). Tap **⇄ change** on an exercise to swap it mid-session, or use + Exercise / ✕: this updates the programme from that day on, while finished sessions keep what was actually done. "Edit programme" changes anything else; switching programme keeps the old one in the dropdown.
+- **Send Week N**: sends a WhatsApp link with just that week's workouts and weights. Send the next week when they're ready.
 
 ### Consultations (Consults tab)
 1. **+ New**: add a lead (e.g. from the Snap gym floor) or pick an existing client for a review.
-2. **Send pre-consult form**: they get a WhatsApp link to fill in goals, lifestyle and the health questions, then send it back. Tap their link and the answers drop into the consultation (marked "from form").
-3. Go through the 5 steps together: Goals → Lifestyle → Health (questions, conditions, signature) → Measurements & photos → Plan & sign-up.
-4. Finish with an outcome: **Signed up** creates the client with their programme, package, payment, starting weigh-in and photos. **Thinking about it** sets a follow-up that shows on Home. **Print / PDF** saves a signed copy for your records.
+2. **Send pre-consult form**: they get a WhatsApp link to fill in goals, lifestyle and the health questions, and **sign the declaration with their finger**, then send it back. Tap their link and the answers and signature drop into the consultation (answers marked "from form").
+3. Go through the 4 steps together: Goals → Lifestyle → Health → Plan & sign-up.
+4. Finish with an outcome: **Signed up** creates the client with their programme, package and payment, then opens their Body tab so you can add starting measurements and photos. **Thinking about it** sets a follow-up that shows on Home. **Print / PDF** saves a signed copy for your records.
 
 ### What the client does
 1. Opens the link (no app or login needed). After that it works without signal.
