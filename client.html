@@ -8,7 +8,7 @@
 <link rel="manifest" href="client.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.6">
+<link rel="stylesheet" href="styles.css?v=1.7">
 <title>My programme</title>
 <style>
   @media print { #print { display: block !important; } #app { display: none; } }
@@ -20,10 +20,10 @@
 <div class="printonly" id="print"></div>
 <div class="fab-bar" id="fab"></div>
 <nav class="tabs" id="tabs"></nav>
-<script src="shared.js?v=1.6"></script>
+<script src="shared.js?v=1.7"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const E = CB.esc, $ = s => document.querySelector(s);
 let D = null;            // { payload, logs, weighins, draft }
 let view = { v: 'workouts' };
@@ -237,8 +237,9 @@ function miniSheet(html, onOk) {
 A.swapEx = d => {
   const x = D.draft.exercises[+d.x];
   miniSheet(`<h3>Change ${E(x.name)}</h3><p class="small muted" style="margin-top:0">Machine taken or something hurts? Swap it for today. ${E(coach().name || 'Your coach')} will see what you did instead.</p>
-    <label>Do this instead<input name="name" autocomplete="off" placeholder="e.g. Leg Press"></label>`, f => {
-    const nm = String(f.name || '').trim(); if (!nm) { toast('Type an exercise'); return false; }
+    ${(alt => alt.list.length ? `<label>Like-for-like swaps<select name="pick">${alt.list.map(n => `<option value="${E(n)}">${E(n)}</option>`).join('')}</select></label>` : '')(CB.alternatives(x.name))}
+    <label>Or type something else<input name="name" autocomplete="off" placeholder="Leave blank to use the one above"></label>`, f => {
+    const nm = String(f.name || '').trim() || f.pick || ''; if (!nm) { toast('Pick an exercise'); return false; }
     if (!x.planned) x.planned = x.name; x.name = nm; x.notes = `Swapped from ${x.planned} today`;
     x.sets.forEach(st => { if (!st.done) st.w = ''; }); save(); render();
   });

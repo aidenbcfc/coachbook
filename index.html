@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.6">
+<link rel="stylesheet" href="styles.css?v=1.7">
 <title>Coach Book</title>
 </head>
 <body>
@@ -19,11 +19,11 @@
 <div class="printonly" id="printArea"></div>
 <input type="file" id="photoIn" accept="image/*" hidden>
 <input type="file" id="restoreIn" accept="application/json,.json" hidden>
-<script src="shared.js?v=1.6"></script>
-<script src="library.js?v=1.6"></script>
+<script src="shared.js?v=1.7"></script>
+<script src="library.js?v=1.7"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const E = CB.esc;
 const $ = s => document.querySelector(s);
 const EXERCISES = ['Back Squat','Front Squat','Goblet Squat','Bench Press','Incline Bench Press','Close-Grip Bench Press','Dumbbell Bench Press','Incline Dumbbell Press','Deadlift','Sumo Deadlift','Romanian Deadlift','Trap Bar Deadlift','Overhead Press','Dumbbell Shoulder Press','Barbell Row','Dumbbell Row','Pull-up','Chin-up','Lat Pulldown','Seated Cable Row','Face Pull','Lateral Raise','Hip Thrust','Glute Bridge','Bulgarian Split Squat','Walking Lunge','Reverse Lunge','Step-up','Leg Press','Leg Extension','Leg Curl','Calf Raise','Bicep Curl','Hammer Curl','Tricep Pushdown','Skull Crusher','Dips','Push-up','Plank','Hanging Leg Raise','Cable Crunch','Pallof Press','Kettlebell Swing','Farmer\'s Carry','Sled Push','Rowing Machine','Assault Bike','Treadmill','Cable Fly','Rear Delt Fly','Shrug','Barbell Curl','Hip Abduction','Cable Kickback','B-Stance Hip Thrust','Back Extension','Box Squat','Landmine Press'];
@@ -104,7 +104,7 @@ function lastSets(c, name, beforeDate) {
   return null;
 }
 function exerciseNames() {
-  const set = new Set(EXERCISES);
+  const set = new Set(EXERCISES.concat(CB.ALT.flatMap(g => g[1])));
   S.clients.forEach(c => c.sessions.forEach(s => s.exercises.forEach(x => x.name && set.add(x.name.trim()))));
   S.templates.concat(S.clients.map(c => c.programme).filter(Boolean)).forEach(p => p.days.forEach(d => d.exercises.forEach(x => x.name && set.add(x.name.trim()))));
   return [...set].sort((a, b) => a.localeCompare(b));
@@ -600,7 +600,7 @@ V.settings = () => {
         <p class="small muted">Last backup: <b>${S.lastBackup ? E(CB.fmtDate(S.lastBackup, true)) : 'never'}</b> · ${S.clients.length} clients · ${nPhotos} photos</p>
         <div class="btns"><button class="btn" data-a="backup">Back up now</button><button class="btn ghost" data-a="restore">Restore from file</button></div>
         <label class="check small" style="margin:0"><input type="checkbox" id="bkPhotos" checked> Include progress photos</label></div>
-      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.6 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
+      <div class="card"><h3>About</h3><p class="small muted" style="margin:0">Coach Book v1.7 · client links: <span style="word-break:break-all">${E(appBase())}client.html</span></p>
         <p class="small muted" id="persist"></p></div>`,
     async after() {
       if (navigator.storage && navigator.storage.persisted) {
@@ -1277,8 +1277,13 @@ A.sexDel = d => {
 };
 A.swapEx = d => {
   const x = draft.exercises[+d.x], c = client(route.id), inTraining = route.sub === 'training';
-  sheet('Change exercise', `<label>Swap ${E(x.name)} for<input name="name" list="exlist" value="" placeholder="Type or pick an exercise" autocomplete="off"></label>
-    <p class="small muted" style="margin-top:0">${inTraining ? `Updates ${E(first(c.name))}'s programme from today. Finished sessions keep what was actually done.` : 'Changes it for this session.'}</p>`, 'Change exercise', f => {
+  const alt = CB.alternatives(x.name), conds = (c.conditions || []).map(k => COND[k]).filter(Boolean);
+  const flag = nm => { const f = conds.find(cd => (cd.swaps || []).some(([re]) => re.test(CB.norm(nm)))); return f ? ` ⚠ ${f.label.toLowerCase()}` : ''; };
+  alt.list.sort((p, q) => (flag(p) ? 1 : 0) - (flag(q) ? 1 : 0));
+  sheet(`Change ${x.name}`, `${alt.list.length ? `<label>Like-for-like swaps <span class="muted">(${E(alt.groups.join(' / ').toLowerCase())})</span><select name="pick">${alt.list.map(n => `<option value="${E(n)}">${E(n + flag(n))}</option>`).join('')}</select></label>` : ''}
+    <label>${alt.list.length ? 'Or type something else' : 'Swap for'}<input name="name" list="exlist" value="" placeholder="Leave blank to use the one above" autocomplete="off"></label>
+    <p class="small muted" style="margin-top:0">${inTraining ? `Updates ${E(first(c.name))}'s programme from today. Finished sessions keep what was actually done.` : 'Changes it for this session.'}${conds.length ? ' ⚠ = not ideal for their health flags.' : ''}</p>`, 'Change exercise', f => {
+    f.name = (f.name || '').trim() || f.pick || '';
     const nm = f.name.trim(); if (!nm) { toast('Pick an exercise'); return false; }
     const old = x.name; x.name = nm; x.notes = '';
     if (inTraining && c.programme) {
@@ -1290,7 +1295,6 @@ A.swapEx = d => {
     x.sets.forEach(st => { if (!st.done) st.w = w && w.kg !== '' && w.kg != null ? w.kg : ''; });
     bind && bind.after && bind.after(); render(); toast(`${old} → ${nm}`);
   });
-  setTimeout(() => { const i = document.querySelector('.sheet input[name=name]'); if (i) i.focus(); }, 50);
 };
 function showNext(c, s) {
   if (!c.programme) return;

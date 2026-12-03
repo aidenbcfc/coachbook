@@ -1,6 +1,6 @@
 /* Coach Book — helpers shared by the coach app (index.html) and the client page (client.html) */
 const CB = {
-  VERSION: '1.6',
+  VERSION: '1.7',
   // Health screening questions (based on the standard PAR-Q). Any "yes" = advise GP clearance before training.
   PARQ: [
     'Has a doctor ever told you that you have a heart condition or high blood pressure?',
@@ -275,6 +275,45 @@ const CB = {
     const o = cv.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, 600, 200); o.strokeStyle = '#0d0f14'; o.lineWidth = 3.5; o.lineCap = 'round'; o.lineJoin = 'round';
     sig.strokes.forEach(s => { o.beginPath(); o.moveTo(s[0], s[1]); for (let i = 2; i < s.length; i += 2) o.lineTo(s[i], s[i + 1]); if (s.length === 2) o.lineTo(s[0] + .5, s[1] + .5); o.stroke(); });
     return cv.toDataURL('image/jpeg', 0.75);
+  },
+  // Like-for-like swaps, grouped by movement pattern
+  ALT: [
+    ['Squat', ['Back Squat', 'Front Squat', 'Box Squat', 'Safety Bar Squat', 'Smith Machine Squat', 'Hack Squat', 'Leg Press', 'Goblet Squat', 'Belt Squat']],
+    ['Hip hinge', ['Deadlift', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Romanian Deadlift', 'Dumbbell Romanian Deadlift', 'Stiff-Leg Deadlift', 'Good Morning', 'Cable Pull-through', 'Back Extension']],
+    ['Hip thrust', ['Hip Thrust', 'Smith Machine Hip Thrust', 'Hip Thrust Machine', 'B-Stance Hip Thrust', 'Glute Bridge', 'Single-Leg Glute Bridge', 'Cable Pull-through']],
+    ['Glute isolation', ['Cable Kickback', 'Glute Kickback Machine', 'Hip Abduction', 'Cable Hip Abduction', 'Banded Lateral Walk', 'Back Extension']],
+    ['Single leg', ['Bulgarian Split Squat', 'Split Squat', 'Smith Machine Split Squat', 'Walking Lunge', 'Reverse Lunge', 'Step-up', 'Lateral Lunge', 'Single-Leg Leg Press']],
+    ['Quads', ['Leg Extension', 'Single-Leg Leg Extension', 'Hack Squat', 'Leg Press', 'Spanish Squat', 'Sissy Squat']],
+    ['Hamstring curl', ['Leg Curl', 'Seated Leg Curl', 'Lying Leg Curl', 'Nordic Curl', 'Stability Ball Leg Curl', 'Romanian Deadlift']],
+    ['Calves', ['Calf Raise', 'Seated Calf Raise', 'Leg Press Calf Raise', 'Smith Machine Calf Raise', 'Single-Leg Calf Raise']],
+    ['Chest press', ['Bench Press', 'Dumbbell Bench Press', 'Machine Chest Press', 'Smith Machine Bench Press', 'Floor Press', 'Push-up']],
+    ['Incline press', ['Incline Bench Press', 'Incline Dumbbell Press', 'Incline Machine Press', 'Smith Machine Incline Press', 'Landmine Press']],
+    ['Chest fly', ['Cable Fly', 'Pec Deck', 'Dumbbell Fly', 'Low-to-High Cable Fly']],
+    ['Shoulder press', ['Overhead Press', 'Dumbbell Shoulder Press', 'Machine Shoulder Press', 'Arnold Press', 'Seated Barbell Press', 'Landmine Press']],
+    ['Side delts', ['Lateral Raise', 'Cable Lateral Raise', 'Machine Lateral Raise', 'Seated Lateral Raise']],
+    ['Rear delts', ['Rear Delt Fly', 'Face Pull', 'Reverse Pec Deck', 'Cable Rear Delt Fly', 'Band Pull-apart']],
+    ['Vertical pull', ['Pull-up', 'Chin-up', 'Assisted Pull-up', 'Lat Pulldown', 'Close-Grip Lat Pulldown', 'Single-Arm Lat Pulldown', 'Straight-Arm Pulldown']],
+    ['Row', ['Barbell Row', 'Dumbbell Row', 'Seated Cable Row', 'Chest-Supported Row', 'T-Bar Row', 'Machine Row', 'Inverted Row']],
+    ['Biceps', ['Bicep Curl', 'Barbell Curl', 'EZ-Bar Curl', 'Hammer Curl', 'Cable Curl', 'Preacher Curl', 'Incline Dumbbell Curl']],
+    ['Triceps', ['Tricep Pushdown', 'Rope Pushdown', 'Skull Crusher', 'Overhead Tricep Extension', 'Close-Grip Bench Press', 'Dips', 'Assisted Dips']],
+    ['Traps', ['Shrug', 'Dumbbell Shrug', 'Trap Bar Shrug', 'Farmer\'s Carry']],
+    ['Core', ['Plank', 'Dead Bug', 'Hanging Leg Raise', 'Captain\'s Chair Knee Raise', 'Cable Crunch', 'Ab Wheel Rollout', 'Pallof Press']],
+    ['Carries & sled', ['Farmer\'s Carry', 'Suitcase Carry', 'Sled Push', 'Sled Pull', 'Kettlebell Swing']],
+    ['Cardio', ['Rowing Machine', 'Assault Bike', 'Exercise Bike', 'Ski Erg', 'Treadmill', 'Stair Climber', 'Cross Trainer']]
+  ],
+  alternatives(name) {
+    const n = CB.norm(name), out = [];
+    let groups = CB.ALT.filter(g => g[1].some(x => CB.norm(x) === n));
+    if (!groups.length) {
+      // not in the list: match on the most telling words in the name
+      const generic = /^(dumbbell|barbell|machine|cable|smith|single|arm|leg|seated|standing|incline|close|grip|the|and|with|of|assisted|b-stance)$/;
+      const words = n.split(/[\s-]+/).filter(w => w.length > 2 && !generic.test(w));
+      let best = 0;
+      CB.ALT.forEach(g => { const sc = Math.max(0, ...g[1].map(x => words.filter(w => CB.norm(x).includes(w)).length)); if (sc > best) { best = sc; groups = [g]; } else if (sc && sc === best) groups.push(g); });
+      if (!best) groups = [];
+    }
+    groups.forEach(g => g[1].forEach(x => { if (CB.norm(x) !== n && !out.includes(x)) out.push(x); }));
+    return { groups: groups.map(g => g[0]), list: out };
   },
   DECLARATION: 'I confirm my answers are true to the best of my knowledge. I will tell my coach about any change in my health. I understand exercise carries some risk, and I will stop and say if I feel unwell.',
   addSet(x) { const l = x.sets[x.sets.length - 1] || {}; x.sets.push({ w: l.w || '', r: '', e: '', done: false }); },
